@@ -63,12 +63,35 @@ export function AppMenu({ open, activeTab, streak, onClose, onSelect }: AppMenuP
             animate={{ x: 0 }}
             exit={{ x: "-100%" }}
             transition={{ type: "spring", stiffness: 380, damping: 36 }}
-            className="safe-top safe-bottom absolute inset-y-0 left-0 flex w-[min(84vw,320px)] flex-col bg-elevated px-4 pt-4 shadow-[var(--card-shadow)]"
+            className="safe-bottom absolute inset-y-0 left-0 flex w-[min(84vw,320px)] flex-col bg-elevated px-4 shadow-[var(--card-shadow)]"
+            style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 1.25rem)" }}
           >
             <div className="mb-5 flex items-center justify-between">
-              <div>
-                <p className="text-lg font-bold tracking-tight text-fg">Tomo</p>
-                <p className="text-[11px] text-muted">Tu biblioteca, siempre a mano</p>
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft">
+                  <span
+                    aria-hidden="true"
+                    className="block h-6 w-6 bg-brand"
+                    style={{
+                      WebkitMaskImage: "url(/logo-mark.png)",
+                      maskImage: "url(/logo-mark.png)",
+                      WebkitMaskSize: "contain",
+                      maskSize: "contain",
+                      WebkitMaskRepeat: "no-repeat",
+                      maskRepeat: "no-repeat",
+                      WebkitMaskPosition: "center",
+                      maskPosition: "center",
+                    }}
+                  />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-lg font-bold leading-tight tracking-tight text-fg">
+                    Tomo
+                  </p>
+                  <p className="text-[11px] leading-tight text-muted">
+                    Tu biblioteca, siempre a mano
+                  </p>
+                </div>
               </div>
               <button
                 type="button"

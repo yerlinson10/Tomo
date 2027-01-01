@@ -56,18 +56,13 @@ export function ProgressPage({
 
   return (
     <div className="flex h-full flex-col bg-app text-fg">
-      <header className="safe-top border-b border-line bg-app/95 px-4 pb-3 pt-4 backdrop-blur-sm">
+      <header className="safe-top border-b border-line bg-app/95 px-4 pb-3 pt-3 backdrop-blur-sm">
         <div className="mx-auto flex max-w-2xl items-center justify-between">
           <div className="flex min-w-0 items-center gap-1">
             <AppMenuButton onOpen={onOpenMenu} />
-            <div>
-              <h1 className="text-xl font-bold tracking-tight text-fg">
-                Tu progreso
-              </h1>
-              <p className="text-[11px] text-muted">
-                Construye tu hábito de lectura día a día
-              </p>
-            </div>
+            <h1 className="text-[28px] font-bold tracking-tight text-fg">
+              Tu progreso
+            </h1>
           </div>
           <div className="bg-streak-soft flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold">
             <Flame className="h-4 w-4" />
