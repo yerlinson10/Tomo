@@ -1,9 +1,11 @@
+pub mod docx;
 pub mod epub;
 pub mod markdown;
+pub mod pdf;
 pub mod sanitize;
 pub mod txt;
 
-use crate::error::{AppError, AppResult};
+use crate::error::AppResult;
 use crate::models::BookFormat;
 use std::path::Path;
 
@@ -33,10 +35,8 @@ pub fn parse_book(
         BookFormat::Txt => txt::parse_txt_file(file_path, fallback_title),
         BookFormat::Md => markdown::parse_markdown_file(file_path, fallback_title),
         BookFormat::Epub => epub::parse_epub_file(file_path, assets_dir, fallback_title),
-        BookFormat::Docx | BookFormat::Pdf => Err(AppError::UnsupportedFormat(format!(
-            "{} parser will be enabled in Phase 4",
-            format.as_str()
-        ))),
+        BookFormat::Docx => docx::parse_docx_file(file_path, assets_dir, fallback_title),
+        BookFormat::Pdf => pdf::parse_pdf_file(file_path, assets_dir, fallback_title),
     }
 }
 

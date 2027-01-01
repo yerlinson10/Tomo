@@ -1,9 +1,11 @@
 use crate::AppState;
+use std::path::Path;
 use tauri::State;
-use tomo_core::db::books::update_reading_progress as db_update_progress;
+use tomo_core::db::books::{get_book, update_reading_progress as db_update_progress};
 use tomo_core::db::chapters::get_chapter_content;
 use tomo_core::error::{AppError, AppResult};
 use tomo_core::models::ChapterContent;
+use tomo_core::parsers::pdf::extractor::render_pdf_page_cached;
 
 #[tauri::command]
 pub fn get_chapter(
@@ -25,4 +27,19 @@ pub fn update_reading_progress(
 ) -> AppResult<()> {
     let db = state.db.lock().map_err(|_| AppError::Parse("DB lock poisoned".into()))?;
     db_update_progress(&db, &book_id, chapter_index, char_offset, progress)
+}
+
+#[tauri::command]
+pub fn render_pdf_page(
+    state: State<'_, AppState>,
+    book_id: String,
+    page_number: u32,
+    width_px: u32,
+) -> AppResult<String> {
+    let pdf_path = {
+        let db = state.db.lock().map_err(|_| AppError::Parse("DB lock poisoned".into()))?;
+        get_book(&db, &book_id)?.file_path
+    };
+    let cache_dir = state.paths.book_pdf_cache_dir(&book_id);
+    render_pdf_page_cached(Path::new(&pdf_path), &cache_dir, page_number.max(1), width_px)
 }

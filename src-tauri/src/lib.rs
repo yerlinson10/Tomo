@@ -43,6 +43,7 @@ pub fn run() {
             commands::library::delete_book,
             commands::reader::get_chapter,
             commands::reader::update_reading_progress,
+            commands::reader::render_pdf_page,
             commands::annotations::list_book_annotations,
             commands::annotations::add_bookmark,
             commands::annotations::delete_bookmark,

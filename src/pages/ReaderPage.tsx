@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnnotationsSheet } from "../components/reader/AnnotationsSheet";
 import { AppearanceSheet } from "../components/reader/AppearanceSheet";
+import { OriginalPdfModal } from "../components/reader/OriginalPdfModal";
 import { ReaderChrome } from "../components/reader/ReaderChrome";
 import { ReaderViewport } from "../components/reader/ReaderViewport";
 import { SearchInBookSheet } from "../components/reader/SearchInBookSheet";
@@ -36,6 +37,7 @@ export function ReaderPage({
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [annotationsOpen, setAnnotationsOpen] = useState(false);
+  const [originalPdfOpen, setOriginalPdfOpen] = useState(false);
   const [annotations, setAnnotations] = useState<BookAnnotations>({
     bookmarks: [],
     highlights: [],
@@ -321,6 +323,10 @@ export function ReaderPage({
             setChromeVisible(false);
             setAppearanceOpen(true);
           }}
+          onOpenOriginalPdf={() => {
+            setChromeVisible(false);
+            setOriginalPdfOpen(true);
+          }}
           onSeekChapter={(idx) => goToChapter(idx, 0)}
         />
       )}
@@ -379,6 +385,13 @@ export function ReaderPage({
         onClose={() => setAppearanceOpen(false)}
         settings={settings}
         onChange={onUpdateSettings}
+      />
+
+      <OriginalPdfModal
+        open={originalPdfOpen}
+        bookId={bookId}
+        initialPage={pageInfo.pdfPage}
+        onClose={() => setOriginalPdfOpen(false)}
       />
     </div>
   );
