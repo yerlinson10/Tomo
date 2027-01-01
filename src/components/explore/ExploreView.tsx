@@ -1,10 +1,10 @@
 import {
   ArrowLeft,
   ChevronRight,
-  Globe,
   Loader2,
   Search,
   Settings2,
+  SlidersHorizontal,
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -16,6 +16,7 @@ import type {
   OpdsFeedResult,
   RemoteBook,
 } from "../../types/catalog";
+import { BottomSheet } from "../layout/BottomSheet";
 import { BookCover } from "../library/BookCard";
 import { DownloadBanner } from "../library/DownloadBanner";
 import { OpdsManagerSheet } from "./OpdsManagerSheet";
@@ -24,6 +25,13 @@ import { RemoteBookRow } from "./RemoteBookRow";
 
 type ExploreSource = "all" | "gutendex" | "openlibrary" | "opds";
 type LanguageFilter = "all" | "es" | "en" | "fr" | "pt";
+
+const SOURCES: Array<{ id: ExploreSource; label: string }> = [
+  { id: "all", label: "Todas" },
+  { id: "gutendex", label: "Gutenberg" },
+  { id: "openlibrary", label: "Open Library" },
+  { id: "opds", label: "Catálogos OPDS" },
+];
 
 const LANGUAGES: Array<{ id: LanguageFilter; label: string }> = [
   { id: "all", label: "Todos" },
@@ -51,7 +59,7 @@ const BUILTIN_OPDS_PRESETS = [
   },
 ];
 
-// In-memory LRU cache so switching tabs/languages or repeating queries is instant
+// In-memory LRU cache so switching filters or repeating queries is instant
 const searchCache = new Map<string, GutendexSearchResult>();
 
 function cacheGet(key: string): GutendexSearchResult | undefined {
@@ -95,6 +103,7 @@ export function ExploreView({
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [selectedBook, setSelectedBook] = useState<RemoteBook | null>(null);
   const [catalogs, setCatalogs] = useState<OpdsCatalog[]>([]);
   const [managerOpen, setManagerOpen] = useState(false);
@@ -102,6 +111,8 @@ export function ExploreView({
   const [opdsHistory, setOpdsHistory] = useState<string[]>([]);
 
   const reqSeqRef = useRef(0);
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
+  const mainScrollRef = useRef<HTMLElement | null>(null);
 
   const loadCatalogs = useCallback(async () => {
     try {
@@ -152,7 +163,7 @@ export function ExploreView({
             ? await api.searchGutendex(trimmed, p, langParam)
             : await api.searchOpenLibrary(trimmed, p, langParam);
 
-        if (seq !== reqSeqRef.current) return; // Ignore stale response
+        if (seq !== reqSeqRef.current) return;
         cacheSet(key, res);
         setBooks((prev) => (append ? [...prev, ...res.results] : res.results));
         setHasNext(res.hasNext);
@@ -180,6 +191,25 @@ export function ExploreView({
     return () => window.clearTimeout(timer);
   }, [source, language, query, executeSearch]);
 
+  // Infinite scroll: prefetch next page automatically ~350px before reaching the bottom
+  useEffect(() => {
+    if (source === "opds" || !hasNext || loading || loadingMore) return;
+    const sentinel = loadMoreRef.current;
+    const root = mainScrollRef.current;
+    if (!sentinel || !root) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          void executeSearch(source, query, language, page + 1, true);
+        }
+      },
+      { root, rootMargin: "0px 0px 360px 0px", threshold: 0.01 }
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [source, query, language, page, hasNext, loading, loadingMore, executeSearch]);
+
   const openOpdsFeed = useCallback(async (url: string, pushHistory = true) => {
     setSource("opds");
     setLoading(true);
@@ -200,6 +230,18 @@ export function ExploreView({
   const getDownloadForBook = (book: RemoteBook) =>
     downloads.find((d) => d.title === book.title);
 
+  const activeFilterCount =
+    (source !== "all" ? 1 : 0) + (language !== "all" ? 1 : 0);
+
+  const activeSummary = [
+    SOURCES.find((s) => s.id === source)?.label,
+    source !== "opds"
+      ? LANGUAGES.find((l) => l.id === language)?.label
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
   const featuredShelf =
     source !== "opds" && !query.trim() && books.length >= 4
       ? books.slice(0, 6)
@@ -210,123 +252,82 @@ export function ExploreView({
       <header className="safe-top relative border-b border-line bg-app/95 px-4 pb-3 pt-4 backdrop-blur-sm">
         <div className="mx-auto flex max-w-2xl items-center justify-between">
           <div>
-            <h1 className="font-editorial text-2xl font-bold tracking-tight">
+            <h1 className="text-xl font-bold tracking-tight text-fg">
               Explorar
             </h1>
-            <p className="text-[11px] text-muted">
-              Catálogos gratuitos listos para leer offline
-            </p>
+            <p className="text-[11px] text-muted">{activeSummary}</p>
           </div>
+          {source === "opds" && (
+            <button
+              type="button"
+              onClick={() => setManagerOpen(true)}
+              className="btn-soft flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium"
+            >
+              <Settings2 className="h-3.5 w-3.5" />
+              <span>Gestionar</span>
+            </button>
+          )}
+        </div>
+
+        {/* Compact Search Bar + Filter Icon side-by-side */}
+        <div className="mx-auto mt-3 flex max-w-2xl items-center gap-2">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (source === "opds") setSource("all");
+              else void executeSearch(source, query, language, 1, false);
+            }}
+            className="flex flex-1 items-center gap-2 rounded-2xl border border-line bg-surface px-3.5 py-2 transition-colors focus-within:border-[var(--brand)]"
+          >
+            {loading ? (
+              <Loader2 className="h-4 w-4 shrink-0 animate-spin text-brand" />
+            ) : (
+              <Search className="h-4 w-4 shrink-0 text-muted" />
+            )}
+            <input
+              type="text"
+              inputMode="search"
+              enterKeyHint="search"
+              value={query}
+              onChange={(e) => {
+                if (source === "opds") setSource("all");
+                setQuery(e.target.value);
+              }}
+              placeholder="Buscar título, autor o género…"
+              className="w-full bg-transparent text-sm text-fg outline-none placeholder:text-muted"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery("")}
+                className="btn-icon flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted hover:text-fg"
+                aria-label="Limpiar búsqueda"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </form>
+
           <button
             type="button"
-            onClick={() => setManagerOpen(true)}
-            className="flex h-9 items-center gap-1.5 rounded-full border border-line bg-surface px-3 text-xs font-medium text-fg"
+            onClick={() => setFiltersOpen(true)}
+            className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border transition-all active:scale-95 ${
+              activeFilterCount > 0
+                ? "border-[var(--accent-soft-border)] bg-brand-soft text-brand"
+                : "border-line bg-surface text-fg"
+            }`}
+            aria-label="Filtros de fuente e idioma"
           >
-            <Settings2 className="h-3.5 w-3.5" />
-            <span>OPDS</span>
+            <SlidersHorizontal className="h-4 w-4" />
+            {activeFilterCount > 0 && (
+              <span className="absolute -right-0.5 -top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-brand text-[9px] font-bold">
+                {activeFilterCount}
+              </span>
+            )}
           </button>
         </div>
 
-        {/* Source selector */}
-        <div className="no-scrollbar mx-auto mt-3 flex max-w-2xl gap-1.5 overflow-x-auto">
-          {(
-            [
-              ["all", "Todas"],
-              ["gutendex", "Gutenberg"],
-              ["openlibrary", "Open Library"],
-              ["opds", "OPDS"],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setSource(id)}
-              className={`shrink-0 rounded-full border px-3.5 py-1 text-xs font-medium transition-colors ${
-                source === id
-                  ? "bg-accent border-transparent"
-                  : "border-line bg-surface text-muted"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
-        {source !== "opds" && (
-          <>
-            {/* Search bar: type="text" prevents duplicate native blue X */}
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void executeSearch(source, query, language, 1, false);
-              }}
-              className="mx-auto mt-2.5 flex max-w-2xl items-center gap-2 rounded-2xl border border-line bg-surface px-3.5 py-2 transition-colors focus-within:border-[var(--brand)]"
-            >
-              {loading ? (
-                <Loader2 className="h-4 w-4 shrink-0 animate-spin text-brand" />
-              ) : (
-                <Search className="h-4 w-4 shrink-0 text-muted" />
-              )}
-              <input
-                type="text"
-                inputMode="search"
-                enterKeyHint="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Buscar título, autor o género…"
-                className="w-full bg-transparent text-sm text-fg outline-none placeholder:text-muted"
-              />
-              {query && (
-                <button
-                  type="button"
-                  onClick={() => setQuery("")}
-                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted hover:bg-app hover:text-fg"
-                  aria-label="Limpiar búsqueda"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </form>
-
-            {/* Language filter + quick topics */}
-            <div className="no-scrollbar mx-auto mt-2.5 flex max-w-2xl items-center gap-1.5 overflow-x-auto">
-              <span className="flex shrink-0 items-center gap-1 pr-1 text-[11px] font-medium text-muted">
-                <Globe className="h-3 w-3" />
-              </span>
-              {LANGUAGES.map((lang) => (
-                <button
-                  key={lang.id}
-                  type="button"
-                  onClick={() => setLanguage(lang.id)}
-                  className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-all duration-150 active:scale-95 ${
-                    language === lang.id
-                      ? "border-transparent bg-brand"
-                      : "border-line bg-app text-muted hover:text-fg"
-                  }`}
-                >
-                  {lang.label}
-                </button>
-              ))}
-              <span className="mx-1 h-4 w-px shrink-0 bg-[var(--border)]" />
-              {QUICK_TOPICS.map((topic) => (
-                <button
-                  key={topic.label}
-                  type="button"
-                  onClick={() => setQuery(topic.query)}
-                  className={`shrink-0 rounded-md border px-2.5 py-1 text-[11px] transition-colors ${
-                    query.trim().toLowerCase() === topic.query
-                      ? "border-[var(--fg)] text-fg"
-                      : "border-line bg-app text-muted hover:text-fg"
-                  }`}
-                >
-                  {topic.label}
-                </button>
-              ))}
-            </div>
-          </>
-        )}
-
-        {/* Clear indeterminate progress bar whenever a search is in flight */}
+        {/* Indeterminate progress bar when searching */}
         {loading && (
           <div className="absolute bottom-0 left-0 right-0 h-0.5 overflow-hidden bg-surface">
             <div className="animate-loading-bar h-full w-2/5 bg-brand" />
@@ -334,7 +335,7 @@ export function ExploreView({
         )}
       </header>
 
-      <main className="flex-1 overflow-y-auto px-4 pb-24">
+      <main ref={mainScrollRef} className="flex-1 overflow-y-auto px-4 pb-24">
         <div className="mx-auto max-w-2xl">
           <DownloadBanner
             downloads={downloads}
@@ -343,7 +344,7 @@ export function ExploreView({
           />
 
           {error && (
-            <div className="my-3 rounded-xl border border-[var(--danger)] px-3 py-2.5 text-xs text-[var(--danger)]">
+            <div className="my-3 rounded-2xl border border-[var(--danger)] px-3.5 py-2.5 text-xs text-[var(--danger)]">
               {error}
             </div>
           )}
@@ -383,14 +384,19 @@ export function ExploreView({
             <>
               {books.length === 0 ? (
                 <div className="py-14 text-center">
-                  <p className="font-editorial text-base font-semibold text-fg">
-                    Sin resultados
-                  </p>
+                  <p className="text-sm font-semibold text-fg">Sin resultados</p>
                   <p className="mt-1 text-xs text-muted">
                     No encontramos libros para “{query}” en{" "}
                     {LANGUAGES.find((l) => l.id === language)?.label}. Prueba
-                    cambiando el idioma a “Todos”.
+                    cambiar los filtros.
                   </p>
+                  <button
+                    type="button"
+                    onClick={() => setFiltersOpen(true)}
+                    className="btn-soft mt-4 rounded-full px-4 py-2 text-xs font-medium"
+                  >
+                    Abrir filtros
+                  </button>
                 </div>
               ) : (
                 <div
@@ -398,10 +404,10 @@ export function ExploreView({
                     loading ? "opacity-55" : "opacity-100"
                   }`}
                 >
-                  {/* Editorial featured horizontal bookshelf */}
+                  {/* Featured horizontal bookshelf */}
                   {featuredShelf.length > 0 && (
                     <section className="border-b border-line pt-4 pb-5">
-                      <p className="mb-3 text-[10px] font-semibold uppercase tracking-widest text-muted">
+                      <p className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-muted">
                         Destacados
                       </p>
                       <div className="no-scrollbar -mx-1 flex gap-3.5 overflow-x-auto px-1">
@@ -419,7 +425,7 @@ export function ExploreView({
                               coverPath={b.coverUrl}
                               size="grid"
                             />
-                            <p className="font-editorial mt-2 line-clamp-2 text-xs font-semibold leading-snug text-fg">
+                            <p className="mt-2 line-clamp-2 text-xs font-semibold leading-snug text-fg">
                               {b.title}
                             </p>
                             <p className="mt-0.5 truncate text-[10px] text-muted">
@@ -432,7 +438,7 @@ export function ExploreView({
                   )}
 
                   <div className="pt-2">
-                    <p className="pt-2 text-[10px] font-semibold uppercase tracking-widest text-muted">
+                    <p className="pt-2 text-[11px] font-semibold uppercase tracking-wider text-muted">
                       {query.trim()
                         ? `Resultados (${books.length})`
                         : "Catálogo"}
@@ -448,23 +454,18 @@ export function ExploreView({
                     ))}
                   </div>
 
+                  {/* Infinite scroll sentinel */}
                   {hasNext && (
-                    <div className="py-5 text-center">
-                      <button
-                        type="button"
-                        disabled={loadingMore}
-                        onClick={() =>
-                          void executeSearch(source, query, language, page + 1, true)
-                        }
-                        className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-5 py-2 text-xs font-medium disabled:opacity-50"
-                      >
-                        {loadingMore && (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        )}
-                        <span>
-                          {loadingMore ? "Cargando más…" : "Cargar más libros"}
-                        </span>
-                      </button>
+                    <div
+                      ref={loadMoreRef}
+                      className="flex items-center justify-center gap-2 py-6 text-xs text-muted"
+                    >
+                      {loadingMore && (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin text-brand" />
+                          <span>Cargando más libros…</span>
+                        </>
+                      )}
                     </div>
                   )}
                 </div>
@@ -485,12 +486,12 @@ export function ExploreView({
                       setOpdsHistory([]);
                     }
                   }}
-                  className="flex h-8 w-8 items-center justify-center rounded-full border border-line bg-surface"
+                  className="btn-soft flex h-8 w-8 items-center justify-center rounded-full"
                   aria-label="Volver"
                 >
                   <ArrowLeft className="h-4 w-4" />
                 </button>
-                <h2 className="font-editorial truncate text-base font-semibold text-fg">
+                <h2 className="truncate text-sm font-semibold text-fg">
                   {opdsFeed.title}
                 </h2>
               </div>
@@ -517,7 +518,7 @@ export function ExploreView({
             </div>
           ) : (
             <div className="divide-y divide-[var(--border)] pt-2">
-              <p className="py-2 text-[10px] font-semibold uppercase tracking-widest text-muted">
+              <p className="py-2 text-[11px] font-semibold uppercase tracking-wider text-muted">
                 Catálogos integrados
               </p>
               {BUILTIN_OPDS_PRESETS.map((preset) => (
@@ -528,7 +529,7 @@ export function ExploreView({
                   className="flex w-full items-center justify-between py-3.5 text-left"
                 >
                   <div className="min-w-0 flex-1 pr-2">
-                    <p className="font-editorial truncate text-base font-semibold text-fg">
+                    <p className="truncate text-sm font-semibold text-fg">
                       {preset.name}
                     </p>
                     <p className="truncate text-[11px] text-muted">
@@ -541,7 +542,7 @@ export function ExploreView({
 
               {catalogs.length > 0 && (
                 <>
-                  <p className="pt-4 pb-2 text-[10px] font-semibold uppercase tracking-widest text-muted">
+                  <p className="pt-4 pb-2 text-[11px] font-semibold uppercase tracking-wider text-muted">
                     Tus catálogos OPDS
                   </p>
                   {catalogs.map((cat) => (
@@ -552,7 +553,7 @@ export function ExploreView({
                       className="flex w-full items-center justify-between py-3.5 text-left"
                     >
                       <div className="min-w-0 flex-1 pr-2">
-                        <p className="font-editorial truncate text-base font-semibold text-fg">
+                        <p className="truncate text-sm font-semibold text-fg">
                           {cat.name}
                         </p>
                         <p className="truncate text-[11px] text-muted">
@@ -568,6 +569,103 @@ export function ExploreView({
           )}
         </div>
       </main>
+
+      {/* Consolidated Filters Bottom Sheet */}
+      <BottomSheet
+        open={filtersOpen}
+        onClose={() => setFiltersOpen(false)}
+        title="Filtros de exploración"
+      >
+        <div className="space-y-5 pb-3">
+          <div className="space-y-2">
+            <p className="text-xs font-semibold text-muted">Fuente</p>
+            <div className="grid grid-cols-2 gap-2">
+              {SOURCES.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => setSource(s.id)}
+                  className={`rounded-xl border py-2.5 text-xs font-medium transition-all active:scale-95 ${
+                    source === s.id
+                      ? "border-transparent bg-brand"
+                      : "border-line bg-surface text-fg"
+                  }`}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {source !== "opds" && (
+            <>
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-muted">Idioma</p>
+                <div className="flex flex-wrap gap-2">
+                  {LANGUAGES.map((lang) => (
+                    <button
+                      key={lang.id}
+                      type="button"
+                      onClick={() => setLanguage(lang.id)}
+                      className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-all active:scale-95 ${
+                        language === lang.id
+                          ? "border-transparent bg-brand"
+                          : "border-line bg-surface text-fg"
+                      }`}
+                    >
+                      {lang.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-muted">Temas rápidos</p>
+                <div className="flex flex-wrap gap-2">
+                  {QUICK_TOPICS.map((topic) => (
+                    <button
+                      key={topic.label}
+                      type="button"
+                      onClick={() => {
+                        setQuery(topic.query);
+                        setFiltersOpen(false);
+                      }}
+                      className={`rounded-full border px-3 py-1.5 text-xs transition-all active:scale-95 ${
+                        query.trim().toLowerCase() === topic.query
+                          ? "border-[var(--brand)] bg-brand-soft text-brand font-medium"
+                          : "border-line bg-surface text-muted hover:text-fg"
+                      }`}
+                    >
+                      {topic.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+
+          <div className="flex items-center justify-between gap-2 border-t border-line pt-4">
+            <button
+              type="button"
+              onClick={() => {
+                setFiltersOpen(false);
+                setManagerOpen(true);
+              }}
+              className="btn-soft flex items-center gap-1.5 rounded-xl px-3.5 py-2.5 text-xs font-medium"
+            >
+              <Settings2 className="h-3.5 w-3.5" />
+              <span>Catálogos OPDS</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setFiltersOpen(false)}
+              className="btn-primary rounded-xl px-5 py-2.5 text-xs font-semibold"
+            >
+              Aplicar
+            </button>
+          </div>
+        </div>
+      </BottomSheet>
 
       <RemoteBookDetailSheet
         book={selectedBook}

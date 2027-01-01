@@ -1,65 +1,65 @@
-/* Curated editorial palettes: flat, tactile, warm contrast, zero garish gradients */
+/* Clean native book-reader palettes: crisp neutral paper + ink blue accent */
 
 :root,
 [data-theme="light"] {
-  --bg: #f8f6f1;
-  --surface: #efece4;
+  --bg: #f9f9f8;
+  --surface: #f0f0ee;
   --surface-elevated: #ffffff;
-  --fg: #1c1917;
-  --fg-muted: #6e685f;
-  --border: #e3ddd3;
-  --accent: #1c1917;
-  --accent-fg: #f8f6f1;
-  --brand: #a84a1e;
+  --fg: #141518;
+  --fg-muted: #646770;
+  --border: #e4e5e8;
+  --accent: #141518;
+  --accent-fg: #ffffff;
+  --brand: #1e56a0;
   --brand-fg: #ffffff;
-  --brand-soft: rgba(168, 74, 30, 0.11);
-  --accent-soft-border: rgba(168, 74, 30, 0.35);
-  --favorite: #d14343;
-  --hl-yellow: rgba(245, 194, 46, 0.36);
-  --hl-green: rgba(74, 196, 120, 0.3);
-  --hl-blue: rgba(88, 152, 236, 0.28);
-  --hl-pink: rgba(232, 114, 168, 0.28);
-  --danger: #c03535;
+  --brand-soft: rgba(30, 86, 160, 0.1);
+  --accent-soft-border: rgba(30, 86, 160, 0.35);
+  --favorite: #d93848;
+  --hl-yellow: rgba(250, 204, 21, 0.36);
+  --hl-green: rgba(52, 211, 153, 0.3);
+  --hl-blue: rgba(96, 165, 250, 0.3);
+  --hl-pink: rgba(244, 114, 182, 0.28);
+  --danger: #cc3340;
 }
 
 [data-theme="sepia"] {
-  --bg: #f3e9d2;
-  --surface: #e9dcc0;
-  --surface-elevated: #fcf7ec;
-  --fg: #382b1e;
-  --fg-muted: #786552;
-  --border: #d7c7a9;
-  --accent: #382b1e;
-  --accent-fg: #f3e9d2;
-  --brand: #9a4218;
-  --brand-fg: #fcf7ec;
-  --brand-soft: rgba(154, 66, 24, 0.12);
-  --accent-soft-border: rgba(154, 66, 24, 0.38);
-  --favorite: #bd3b3b;
-  --hl-yellow: rgba(224, 172, 24, 0.34);
-  --hl-green: rgba(62, 168, 102, 0.25);
-  --hl-blue: rgba(74, 134, 214, 0.24);
-  --hl-pink: rgba(214, 92, 148, 0.24);
-  --danger: #a52d2d;
+  --bg: #f4edd9;
+  --surface: #e9dfc6;
+  --surface-elevated: #fbf7eb;
+  --fg: #34291e;
+  --fg-muted: #70604f;
+  --border: #d8ccb0;
+  --accent: #34291e;
+  --accent-fg: #fbf7eb;
+  --brand: #255480;
+  --brand-fg: #fbf7eb;
+  --brand-soft: rgba(37, 84, 128, 0.12);
+  --accent-soft-border: rgba(37, 84, 128, 0.38);
+  --favorite: #c23b45;
+  --hl-yellow: rgba(234, 179, 8, 0.34);
+  --hl-green: rgba(52, 180, 120, 0.26);
+  --hl-blue: rgba(70, 140, 220, 0.25);
+  --hl-pink: rgba(218, 96, 152, 0.24);
+  --danger: #ad2f38;
 }
 
 [data-theme="oled"] {
   --bg: #000000;
-  --surface: #111114;
-  --surface-elevated: #18181c;
-  --fg: #ece9e2;
-  --fg-muted: #928e85;
-  --border: #26262c;
-  --accent: #ece9e2;
-  --accent-fg: #0b0b0d;
-  --brand: #e2a354;
-  --brand-fg: #14100a;
-  --brand-soft: rgba(226, 163, 84, 0.15);
-  --accent-soft-border: rgba(226, 163, 84, 0.42);
-  --favorite: #ef5a5a;
-  --hl-yellow: rgba(242, 194, 48, 0.27);
-  --hl-green: rgba(74, 206, 128, 0.22);
+  --surface: #121316;
+  --surface-elevated: #181a1f;
+  --fg: #eef0f4;
+  --fg-muted: #8e939e;
+  --border: #262930;
+  --accent: #eef0f4;
+  --accent-fg: #0b0c0e;
+  --brand: #5b9cf6;
+  --brand-fg: #09111f;
+  --brand-soft: rgba(91, 156, 246, 0.15);
+  --accent-soft-border: rgba(91, 156, 246, 0.42);
+  --favorite: #f05665;
+  --hl-yellow: rgba(250, 204, 21, 0.28);
+  --hl-green: rgba(52, 211, 153, 0.22);
   --hl-blue: rgba(96, 165, 250, 0.24);
   --hl-pink: rgba(244, 114, 182, 0.24);
-  --danger: #f05454;
+  --danger: #f25c69;
 }

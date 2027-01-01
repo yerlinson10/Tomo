@@ -15,11 +15,9 @@ import {
   getVisiblePdfPage,
 } from "../../lib/offsets";
 import {
-  getCurrentPageIndex,
-  measurePageCount,
+  findPageForCharOffset,
   measurePageWidth,
-  scrollToCharOffset,
-  scrollToPage,
+  measureRealPageCount,
 } from "../../lib/paginator";
 import type { ChapterContent } from "../../types/book";
 import type { ReaderSettings } from "../../types/settings";
@@ -45,12 +43,20 @@ interface ReaderViewportProps {
 }
 
 function rewriteAssetImages(html: string): string {
-  return html.replace(/(<img\b[^>]*\bsrc=["'])([^"']+)(["'])/gi, (_m, pre, src, post) => {
-    const resolved = resolveLocalAssetUrl(src) ?? src;
-    return `${pre}${resolved}${post}`;
-  });
+  return html.replace(
+    /(<img\b[^>]*\bsrc=["'])([^"']+)(["'])/gi,
+    (_m, pre, src, post) => {
+      const resolved = resolveLocalAssetUrl(src) ?? src;
+      return `${pre}${resolved}${post}`;
+    }
+  );
 }
 
+/**
+ * Paginated multi-column reader using a GPU-safe translated track instead of
+ * native horizontal scroll-snap over CSS multi-column, which prevents Chromium
+ * and WebView2 from blanking out columns when navigating back and forth.
+ */
 export function ReaderViewport({
   chapter,
   settings,
@@ -63,53 +69,73 @@ export function ReaderViewport({
   onTextSelected,
   onHighlightTap,
 }: ReaderViewportProps) {
-  const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const viewportRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
+
   const [pageWidth, setPageWidth] = useState(360);
   const [pageCount, setPageCount] = useState(1);
+  const [pageIndex, setPageIndex] = useState(0);
+  const [dragDx, setDragDx] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
+
   const anchorOffsetRef = useRef(initialOffset);
-  const touchStartRef = useRef<{ x: number; y: number; time: number } | null>(null);
-  const scrollTimerRef = useRef<number | null>(null);
+  const pageIndexRef = useRef(0);
+  const pageCountRef = useRef(1);
+  const pointerRef = useRef<{
+    x: number;
+    y: number;
+    time: number;
+    horizontal: boolean;
+  } | null>(null);
+
+  pageIndexRef.current = pageIndex;
+  pageCountRef.current = pageCount;
 
   const renderedHtml = useMemo(
-    () => rewriteAssetImages(chapter.contentHtml),
+    () =>
+      `${rewriteAssetImages(chapter.contentHtml)}<span data-reader-end="1" style="display:inline-block;width:1px;height:1px;"></span>`,
     [chapter.contentHtml]
   );
 
   const fontStack =
     settings.fontFamily === "serif"
-      ? '"Newsreader", "Lora", Georgia, "Times New Roman", serif'
+      ? '"Source Serif 4", Georgia, "Times New Roman", serif'
       : settings.fontFamily === "mono"
       ? 'ui-monospace, "SF Mono", Menlo, monospace'
-      : '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      : '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
 
-  const emitPageState = useCallback(() => {
-    const scroller = scrollerRef.current;
-    const content = contentRef.current;
-    if (!scroller || !content) return;
-    const pw = measurePageWidth(scroller);
-    const total = measurePageCount(scroller, pw);
-    const idx = getCurrentPageIndex(scroller, pw);
-    const off = getVisibleCharOffset(scroller, content);
-    const pdfPage = getVisiblePdfPage(scroller, content);
-    anchorOffsetRef.current = off;
-    setPageCount(total);
-    onPageChange({ pageIndex: idx, pageCount: total, charOffset: off, pdfPage });
-  }, [onPageChange]);
+  // Report visible page/offset after pageIndex settles
+  const reportCurrentState = useCallback(
+    (idx: number, total: number) => {
+      const vp = viewportRef.current;
+      const content = contentRef.current;
+      if (!vp || !content) return;
+      const off = getVisibleCharOffset(vp, content);
+      const pdfPage = getVisiblePdfPage(vp, content);
+      anchorOffsetRef.current = off;
+      onPageChange({
+        pageIndex: idx,
+        pageCount: total,
+        charOffset: off,
+        pdfPage,
+      });
+    },
+    [onPageChange]
+  );
 
-  // Reset anchor when chapter changes
+  // Sync initial anchor when switching chapters
   useEffect(() => {
     anchorOffsetRef.current = initialOffset;
   }, [chapter.bookId, chapter.chapterIndex, initialOffset]);
 
-  // Apply non-destructive highlight marks whenever chapter or highlights change
+  // Inject highlight marks non-destructively
   useLayoutEffect(() => {
     const content = contentRef.current;
     if (!content) return;
     applyHighlights(content, chapter.highlights);
   }, [chapter.bookId, chapter.chapterIndex, chapter.highlights, renderedHtml]);
 
-  // Listen to native selection with debounce to avoid fighting Android's selection handle drag
+  // Listen to text selection with debounce
   useEffect(() => {
     let timer: number | null = null;
     const handleSelectionChange = () => {
@@ -127,27 +153,33 @@ export function ReaderViewport({
     };
   }, [onTextSelected]);
 
-  // Measure and restore position when chapter or typography settings change
+  // Measure columns & restore exact page for current charOffset on chapter/settings/resize change
   useLayoutEffect(() => {
-    const scroller = scrollerRef.current;
+    const vp = viewportRef.current;
     const content = contentRef.current;
-    if (!scroller || !content) return;
+    if (!vp || !content) return;
 
     const recalc = () => {
-      const pw = measurePageWidth(scroller);
+      const pw = measurePageWidth(vp);
       setPageWidth(pw);
-      scroller.style.setProperty("--page-width", `${pw}px`);
       requestAnimationFrame(() => {
-        const total = measurePageCount(scroller, pw);
+        if (!contentRef.current) return;
+        const total = measureRealPageCount(contentRef.current, pw);
+        const targetIdx = findPageForCharOffset(
+          contentRef.current,
+          anchorOffsetRef.current,
+          pw,
+          total
+        );
         setPageCount(total);
-        scrollToCharOffset(scroller, content, anchorOffsetRef.current, pw);
-        emitPageState();
+        setPageIndex(targetIdx);
+        requestAnimationFrame(() => reportCurrentState(targetIdx, total));
       });
     };
 
     recalc();
     const ro = new ResizeObserver(recalc);
-    ro.observe(scroller);
+    ro.observe(vp);
     return () => ro.disconnect();
   }, [
     chapter.bookId,
@@ -157,64 +189,58 @@ export function ReaderViewport({
     settings.fontFamily,
     settings.lineHeight,
     settings.marginHorizontalPx,
-    emitPageState,
+    reportCurrentState,
   ]);
 
   // Explicit jump (from TOC / search / bookmark / highlight)
   useEffect(() => {
     if (!jumpRequest) return;
-    const scroller = scrollerRef.current;
+    const vp = viewportRef.current;
     const content = contentRef.current;
-    if (!scroller || !content) return;
+    if (!vp || !content) return;
     anchorOffsetRef.current = jumpRequest.charOffset;
-    const pw = measurePageWidth(scroller);
+    const pw = measurePageWidth(vp);
     requestAnimationFrame(() => {
-      scrollToCharOffset(scroller, content, jumpRequest.charOffset, pw);
-      emitPageState();
+      if (!contentRef.current) return;
+      const total = measureRealPageCount(contentRef.current, pw);
+      const targetIdx = findPageForCharOffset(
+        contentRef.current,
+        jumpRequest.charOffset,
+        pw,
+        total
+      );
+      setPageCount(total);
+      setPageIndex(targetIdx);
+      requestAnimationFrame(() => reportCurrentState(targetIdx, total));
     });
-  }, [jumpRequest, emitPageState]);
+  }, [jumpRequest, reportCurrentState]);
 
-  const handleScroll = useCallback(() => {
-    if (scrollTimerRef.current !== null) {
-      window.clearTimeout(scrollTimerRef.current);
-    }
-    scrollTimerRef.current = window.setTimeout(() => {
-      emitPageState();
-    }, 100);
-  }, [emitPageState]);
-
-  useEffect(() => {
-    return () => {
-      if (scrollTimerRef.current !== null) window.clearTimeout(scrollTimerRef.current);
-    };
-  }, []);
+  const navigateToPage = useCallback(
+    (nextIdx: number) => {
+      const total = pageCountRef.current;
+      if (nextIdx < 0) {
+        onPrevChapter();
+        return;
+      }
+      if (nextIdx >= total) {
+        onNextChapter();
+        return;
+      }
+      setPageIndex(nextIdx);
+      window.setTimeout(() => reportCurrentState(nextIdx, total), 240);
+    },
+    [onPrevChapter, onNextChapter, reportCurrentState]
+  );
 
   const goPrevPage = useCallback(() => {
-    const scroller = scrollerRef.current;
-    if (!scroller) return;
-    const pw = measurePageWidth(scroller);
-    const idx = getCurrentPageIndex(scroller, pw);
-    if (idx > 0) {
-      scrollToPage(scroller, idx - 1, pw, "smooth");
-    } else {
-      onPrevChapter();
-    }
-  }, [onPrevChapter]);
+    navigateToPage(pageIndexRef.current - 1);
+  }, [navigateToPage]);
 
   const goNextPage = useCallback(() => {
-    const scroller = scrollerRef.current;
-    if (!scroller) return;
-    const pw = measurePageWidth(scroller);
-    const idx = getCurrentPageIndex(scroller, pw);
-    const total = measurePageCount(scroller, pw);
-    if (idx < total - 1) {
-      scrollToPage(scroller, idx + 1, pw, "smooth");
-    } else {
-      onNextChapter();
-    }
-  }, [onNextChapter]);
+    navigateToPage(pageIndexRef.current + 1);
+  }, [navigateToPage]);
 
-  // Keyboard page navigation on desktop (Left/Right/PageUp/PageDown/Space)
+  // Desktop keyboard navigation
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -237,11 +263,11 @@ export function ReaderViewport({
       if (sel && !sel.isCollapsed && sel.toString().trim().length > 0) {
         return;
       }
-      const scroller = scrollerRef.current;
-      if (!scroller) return;
-      const rect = scroller.getBoundingClientRect();
+      const vp = viewportRef.current;
+      if (!vp) return;
+      const rect = vp.getBoundingClientRect();
       const relX = (clientX - rect.left) / Math.max(1, rect.width);
-      // 25% left (prev), 50% center (toggle menus), 25% right (next)
+      // 25% left (prev), 50% center (toggle HUD), 25% right (next)
       if (relX < 0.25) {
         goPrevPage();
       } else if (relX > 0.75) {
@@ -254,17 +280,55 @@ export function ReaderViewport({
   );
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    touchStartRef.current = { x: e.clientX, y: e.clientY, time: Date.now() };
+    // Only primary mouse button or touch
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    pointerRef.current = {
+      x: e.clientX,
+      y: e.clientY,
+      time: Date.now(),
+      horizontal: false,
+    };
+  };
+
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const start = pointerRef.current;
+    if (!start) return;
+    const sel = window.getSelection();
+    if (sel && !sel.isCollapsed) return;
+
+    const dx = e.clientX - start.x;
+    const dy = e.clientY - start.y;
+    if (!start.horizontal && Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+      start.horizontal = true;
+      setIsDragging(true);
+    }
+    if (start.horizontal) {
+      setDragDx(dx);
+    }
   };
 
   const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    const start = touchStartRef.current;
-    touchStartRef.current = null;
+    const start = pointerRef.current;
+    pointerRef.current = null;
     if (!start) return;
-    const dx = Math.abs(e.clientX - start.x);
-    const dy = Math.abs(e.clientY - start.y);
+
+    const dx = e.clientX - start.x;
+    const dy = e.clientY - start.y;
     const dt = Date.now() - start.time;
-    if (dx < 12 && dy < 12 && dt < 350) {
+
+    if (start.horizontal) {
+      setIsDragging(false);
+      setDragDx(0);
+      const threshold = Math.min(72, pageWidth * 0.18);
+      if (dx < -threshold) {
+        goNextPage();
+      } else if (dx > threshold) {
+        goPrevPage();
+      }
+      return;
+    }
+
+    if (Math.abs(dx) < 12 && Math.abs(dy) < 12 && dt < 350) {
       const target = e.target as HTMLElement | null;
       const mark = target?.closest?.("mark[data-highlight-id]");
       const hlId = mark?.getAttribute("data-highlight-id");
@@ -277,11 +341,24 @@ export function ReaderViewport({
     }
   };
 
-  // Exact CSS column math:
-  // column-width = pageWidth - 2*pad AND column-gap = 2*pad ensures page k
-  // always aligns at x = k * pageWidth with zero peeking of page k+1 on the right edge.
+  const onPointerCancel = () => {
+    pointerRef.current = null;
+    setIsDragging(false);
+    setDragDx(0);
+  };
+
   const pad = settings.marginHorizontalPx;
   const colWidth = Math.max(120, pageWidth - pad * 2);
+  const translateX = -(pageIndex * pageWidth) + dragDx;
+
+  const trackStyle: CSSProperties = {
+    width: `${Math.max(1, pageCount) * pageWidth}px`,
+    transform: `translate3d(${translateX}px, 0, 0)`,
+    transition: isDragging
+      ? "none"
+      : "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)",
+  };
+
   const proseStyle: CSSProperties = {
     fontFamily: fontStack,
     fontSize: `${settings.fontSizePx}px`,
@@ -295,26 +372,21 @@ export function ReaderViewport({
 
   return (
     <div
-      ref={scrollerRef}
-      onScroll={handleScroll}
+      ref={viewportRef}
       onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
-      className="reader-scroll-container flex-1 select-text"
-      style={{ ["--page-width" as string]: `${pageWidth}px` }}
+      onPointerCancel={onPointerCancel}
+      className="reader-viewport-clip flex-1 select-text"
     >
-      {/* Invisible snap targets so Android WebView snaps reliably to every CSS column */}
-      <div className="reader-snap-layer" aria-hidden="true">
-        {Array.from({ length: pageCount }, (_, i) => (
-          <div key={i} className="reader-snap-target" />
-        ))}
+      <div className="reader-track" style={trackStyle}>
+        <div
+          ref={contentRef}
+          className="reader-columns reader-prose"
+          style={proseStyle}
+          dangerouslySetInnerHTML={{ __html: renderedHtml }}
+        />
       </div>
-
-      <div
-        ref={contentRef}
-        className="reader-columns reader-prose"
-        style={proseStyle}
-        dangerouslySetInnerHTML={{ __html: renderedHtml }}
-      />
     </div>
   );
 }

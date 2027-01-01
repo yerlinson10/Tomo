@@ -1,72 +1,65 @@
 import { getRangeForOffsets } from "./offsets";
 
-/**
- * Returns an integer pixel page width to prevent subpixel drift across
- * long chapters on fractional DPR Android displays (e.g. 2.625x / 2.75x).
- */
-export function measurePageWidth(scroller: HTMLElement): number {
-  return Math.max(1, Math.floor(scroller.clientWidth));
-}
-
-export function measurePageCount(scroller: HTMLElement, pageWidth: number): number {
-  if (pageWidth <= 0) return 1;
-  return Math.max(1, Math.ceil((scroller.scrollWidth - 2) / pageWidth));
-}
-
-export function getCurrentPageIndex(scroller: HTMLElement, pageWidth: number): number {
-  if (pageWidth <= 0) return 0;
-  return Math.max(0, Math.round(scroller.scrollLeft / pageWidth));
-}
-
-export function scrollToPage(
-  scroller: HTMLElement,
-  pageIndex: number,
-  pageWidth: number,
-  behavior: ScrollBehavior = "auto"
-): void {
-  const maxPage = Math.max(0, measurePageCount(scroller, pageWidth) - 1);
-  const clamped = Math.min(maxPage, Math.max(0, pageIndex));
-  scroller.scrollTo({
-    left: clamped * pageWidth,
-    behavior,
-  });
+export function measurePageWidth(viewport: HTMLElement): number {
+  return Math.max(1, Math.floor(viewport.clientWidth));
 }
 
 /**
- * Finds the horizontal column page containing `charOffset` inside the
- * multi-column content element and scrolls cleanly to that page.
+ * Measures the exact number of horizontal CSS columns actually occupied by
+ * `contentRoot` by checking both `contentRoot.scrollWidth` and the bounding
+ * rect of the end sentinel / last child. Immune to Chromium scroll-snap inflation.
  */
-export function scrollToCharOffset(
-  scroller: HTMLElement,
+export function measureRealPageCount(
   contentRoot: HTMLElement,
-  charOffset: number,
   pageWidth: number
 ): number {
-  if (charOffset <= 0 || pageWidth <= 0) {
-    scroller.scrollTo({ left: 0, behavior: "auto" });
-    return 0;
+  if (pageWidth <= 0) return 1;
+  const contentRect = contentRoot.getBoundingClientRect();
+  let maxRight = contentRoot.scrollWidth;
+
+  const sentinel = contentRoot.querySelector("[data-reader-end]");
+  if (sentinel) {
+    const r = sentinel.getBoundingClientRect();
+    if (r.width > 0 || r.height > 0 || r.left !== 0) {
+      const relRight = r.right - contentRect.left;
+      if (relRight > 0) {
+        maxRight = Math.max(maxRight, relRight);
+      }
+    }
   }
+
+  return Math.max(1, Math.ceil((maxRight - 2) / pageWidth));
+}
+
+/**
+ * Returns the 0-based page index containing `charOffset` inside `contentRoot`.
+ * Works with translated multi-column layouts because both rects share the same
+ * visual coordinate frame.
+ */
+export function findPageForCharOffset(
+  contentRoot: HTMLElement,
+  charOffset: number,
+  pageWidth: number,
+  pageCount: number
+): number {
+  if (charOffset <= 0 || pageWidth <= 0 || pageCount <= 1) return 0;
 
   const range = getRangeForOffsets(contentRoot, charOffset, charOffset + 1);
   if (range) {
     const rects = range.getClientRects();
     const targetRect = rects[0] ?? range.getBoundingClientRect();
-    const scrollerRect = scroller.getBoundingClientRect();
+    const rootRect = contentRoot.getBoundingClientRect();
     if (targetRect && (targetRect.width > 0 || targetRect.height > 0)) {
-      const absoluteX = targetRect.left - scrollerRect.left + scroller.scrollLeft;
-      const pageIdx = Math.max(0, Math.floor(absoluteX / pageWidth));
-      scrollToPage(scroller, pageIdx, pageWidth, "auto");
-      return pageIdx;
+      const relX = targetRect.left - rootRect.left;
+      if (relX >= 0) {
+        return Math.min(pageCount - 1, Math.max(0, Math.floor(relX / pageWidth)));
+      }
     }
   }
 
-  // Fallback by text proportion
   const totalLen = Math.max(1, contentRoot.textContent?.length ?? 1);
-  const totalPages = measurePageCount(scroller, pageWidth);
-  const pageIdx = Math.min(
-    totalPages - 1,
-    Math.max(0, Math.floor((charOffset / totalLen) * totalPages))
+  return Math.min(
+    pageCount - 1,
+    Math.max(0, Math.floor((charOffset / totalLen) * pageCount))
   );
-  scrollToPage(scroller, pageIdx, pageWidth, "auto");
-  return pageIdx;
 }

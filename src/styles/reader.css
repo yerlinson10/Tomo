@@ -1,23 +1,22 @@
-/* Reader CSS multi-column pagination rules */
-.reader-scroll-container {
+/* Reader multi-column pagination with GPU-safe translated stage */
+.reader-viewport-clip {
   position: relative;
   width: 100%;
   height: 100%;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scroll-snap-type: x mandatory;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
+  overflow: hidden;
+  touch-action: pan-y;
 }
 
-.reader-scroll-container::-webkit-scrollbar {
-  display: none;
+.reader-track {
+  height: 100%;
+  will-change: transform;
 }
 
 .reader-columns {
   height: 100%;
   box-sizing: border-box;
   column-fill: auto;
+  overflow: visible;
   overflow-wrap: break-word;
   word-break: break-word;
   hyphens: auto;
@@ -28,7 +27,6 @@
 .reader-prose h2,
 .reader-prose h3,
 .reader-prose h4 {
-  font-family: "Newsreader", "Lora", Georgia, "Iowan Old Style", serif;
   font-weight: 700;
   line-height: 1.28;
   margin-top: 1.25em;
@@ -38,15 +36,15 @@
 }
 
 .reader-prose h1 {
-  font-size: 1.48em;
+  font-size: 1.45em;
 }
 
 .reader-prose h2 {
-  font-size: 1.26em;
+  font-size: 1.24em;
 }
 
 .reader-prose h3 {
-  font-size: 1.1em;
+  font-size: 1.08em;
 }
 
 .reader-prose p {
@@ -68,7 +66,7 @@
 .reader-prose img {
   display: block;
   max-width: 100%;
-  max-height: 62vh;
+  max-height: 60vh;
   height: auto;
   margin: 1em auto;
   border-radius: 6px;
@@ -96,7 +94,6 @@
   color: inherit;
   border-radius: 3px;
   padding: 0 2px;
-  transition: opacity 150ms ease;
 }
 
 .reader-prose mark[data-color="yellow"] {
@@ -113,20 +110,4 @@
 
 .reader-prose mark[data-color="pink"] {
   background-color: var(--hl-pink);
-}
-
-.reader-snap-layer {
-  position: absolute;
-  top: 0;
-  left: 0;
-  height: 1px;
-  display: flex;
-  pointer-events: none;
-}
-
-.reader-snap-target {
-  flex: 0 0 var(--page-width, 100vw);
-  height: 1px;
-  scroll-snap-align: start;
-  scroll-snap-stop: always;
 }

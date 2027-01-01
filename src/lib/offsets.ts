@@ -126,10 +126,12 @@ export function getVisibleCharOffset(
     }
   }
 
-  // Fallback proportional calculation
+  // Fallback proportional calculation (works with translated track layouts)
   const totalLen = contentRoot.textContent?.length ?? 0;
-  const maxScroll = Math.max(1, scroller.scrollWidth - scroller.clientWidth);
-  const ratio = Math.min(1, Math.max(0, scroller.scrollLeft / maxScroll));
+  const contentRect = contentRoot.getBoundingClientRect();
+  const scrolledPx = Math.max(0, rect.left - contentRect.left);
+  const maxScroll = Math.max(1, contentRoot.scrollWidth - rect.width);
+  const ratio = Math.min(1, Math.max(0, scrolledPx / maxScroll));
   return Math.round(ratio * totalLen);
 }
 
