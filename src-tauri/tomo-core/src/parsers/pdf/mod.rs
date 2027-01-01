@@ -21,6 +21,7 @@ pub struct ExtractedImage {
     pub file_path: String,
     pub y: f32,
     pub alt: String,
+    pub dedup_key: String,
 }
 
 #[derive(Debug, Clone)]

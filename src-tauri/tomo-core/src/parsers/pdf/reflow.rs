@@ -345,8 +345,8 @@ pub fn reflow_pages(pages: &[ExtractedPage], fallback_title: &str) -> ParsedBook
         .map(|l| l.text.chars().count())
         .sum();
 
-    // Detect scanned / image-only PDFs (< 50 chars per page average)
-    if total_pages > 0 && (total_chars / total_pages) < 50 && pages.iter().any(|p| !p.images.is_empty()) {
+    // Detect genuinely scanned / image-only PDFs (< 12 chars per page average)
+    if total_pages > 0 && (total_chars / total_pages) < 12 && pages.iter().any(|p| !p.images.is_empty()) {
         let mut chapters = Vec::new();
         for page in pages {
             let mut raw = format!(
@@ -380,8 +380,40 @@ pub fn reflow_pages(pages: &[ExtractedPage], fallback_title: &str) -> ParsedBook
     let h1_threshold = modal_size * 1.45;
     let h2_threshold = modal_size * 1.25;
 
+    // Detect repeated logo/header/watermark images appearing across >= 40% of pages
+    let mut img_pages: HashMap<String, HashSet<u32>> = HashMap::new();
+    if total_pages >= 3 {
+        for page in pages {
+            for img in &page.images {
+                if !img.dedup_key.is_empty() {
+                    img_pages
+                        .entry(img.dedup_key.clone())
+                        .or_default()
+                        .insert(page.page_number);
+                }
+            }
+        }
+    }
+    let img_repeat_threshold = ((total_pages as f32) * 0.4).ceil().max(3.0) as usize;
+
     let mut blocks: Vec<ReflowBlock> = Vec::new();
     for (page, lines) in pages.iter().zip(cleaned_pages_lines.iter()) {
+        // Keep non-repeated images sorted top-to-bottom (higher Y first in PDF coordinates)
+        let mut page_imgs: Vec<&_> = page
+            .images
+            .iter()
+            .filter(|img| {
+                if total_pages < 3 || img.dedup_key.is_empty() {
+                    return true;
+                }
+                !img_pages
+                    .get(&img.dedup_key)
+                    .is_some_and(|set| set.len() >= img_repeat_threshold)
+            })
+            .collect();
+        page_imgs.sort_by(|a, b| b.y.partial_cmp(&a.y).unwrap_or(std::cmp::Ordering::Equal));
+        let mut img_cursor = 0usize;
+
         let mut current_para = String::new();
         let mut current_para_page = page.page_number;
         let mut prev_y: Option<f32> = None;
@@ -397,6 +429,21 @@ pub fn reflow_pages(pages: &[ExtractedPage], fallback_title: &str) -> ParsedBook
         };
 
         for line in lines {
+            // Emit any images positioned above this text line before the line itself
+            while img_cursor < page_imgs.len() && page_imgs[img_cursor].y > line.y {
+                flush_para(&mut current_para, current_para_page, &mut blocks);
+                let img = page_imgs[img_cursor];
+                blocks.push(ReflowBlock {
+                    page_number: page.page_number,
+                    kind: BlockKind::Image {
+                        src: img.file_path.clone(),
+                        alt: img.alt.clone(),
+                    },
+                    text: String::new(),
+                });
+                img_cursor += 1;
+            }
+
             let trimmed = line.text.trim();
             if trimmed.is_empty() {
                 continue;
@@ -441,7 +488,9 @@ pub fn reflow_pages(pages: &[ExtractedPage], fallback_title: &str) -> ParsedBook
         }
         flush_para(&mut current_para, current_para_page, &mut blocks);
 
-        for img in &page.images {
+        // Emit any images positioned below the last line of the page
+        while img_cursor < page_imgs.len() {
+            let img = page_imgs[img_cursor];
             blocks.push(ReflowBlock {
                 page_number: page.page_number,
                 kind: BlockKind::Image {
@@ -450,6 +499,7 @@ pub fn reflow_pages(pages: &[ExtractedPage], fallback_title: &str) -> ParsedBook
                 },
                 text: String::new(),
             });
+            img_cursor += 1;
         }
     }
 
@@ -628,5 +678,66 @@ mod tests {
         let izq4 = text.find("Izq cuatro").unwrap();
         let der1 = text.find("Der uno").unwrap();
         assert!(izq4 < der1, "Left column must precede right column: {text}");
+    }
+
+    #[test]
+    fn filters_repeated_logo_images_and_interleaves_by_y() {
+        use crate::parsers::pdf::ExtractedImage;
+        let logo = ExtractedImage {
+            file_path: "file:///logo.jpg".into(),
+            y: 760.0,
+            alt: "Logo".into(),
+            dedup_key: "oid:10_0".into(),
+        };
+        let fig = ExtractedImage {
+            file_path: "file:///fig2.jpg".into(),
+            y: 450.0,
+            alt: "Figura 2".into(),
+            dedup_key: "oid:99_0".into(),
+        };
+        let pages = vec![
+            ExtractedPage {
+                page_number: 1,
+                width: 600.0,
+                height: 800.0,
+                spans: vec![span("Texto pagina uno suficientemente largo.", 60.0, 500.0, 11.0, false)],
+                images: vec![logo.clone()],
+            },
+            ExtractedPage {
+                page_number: 2,
+                width: 600.0,
+                height: 800.0,
+                spans: vec![
+                    span("Parrafo superior antes de la figura.", 60.0, 600.0, 11.0, false),
+                    span("Parrafo inferior despues de la figura.", 60.0, 300.0, 11.0, false),
+                ],
+                images: vec![logo.clone(), fig],
+            },
+            ExtractedPage {
+                page_number: 3,
+                width: 600.0,
+                height: 800.0,
+                spans: vec![span("Texto pagina tres suficientemente largo.", 60.0, 500.0, 11.0, false)],
+                images: vec![logo.clone()],
+            },
+            ExtractedPage {
+                page_number: 4,
+                width: 600.0,
+                height: 800.0,
+                spans: vec![span("Texto pagina cuatro suficientemente largo.", 60.0, 500.0, 11.0, false)],
+                images: vec![logo],
+            },
+        ];
+
+        let book = reflow_pages(&pages, "Libro");
+        let html = &book.chapters[0].content_html;
+        // Repeated logo must be stripped
+        assert!(!html.contains("logo.jpg"), "Repeated logo should be filtered: {html}");
+        // Figure must appear exactly once, strictly between upper and lower paragraph
+        assert_eq!(html.matches("fig2.jpg").count(), 1);
+        let pos_upper = html.find("Parrafo superior").unwrap();
+        let pos_fig = html.find("fig2.jpg").unwrap();
+        let pos_lower = html.find("Parrafo inferior").unwrap();
+        assert!(pos_upper < pos_fig && pos_fig < pos_lower, "Image out of order: {html}");
     }
 }

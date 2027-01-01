@@ -183,7 +183,25 @@ export function ReaderViewport({
     recalc();
     const ro = new ResizeObserver(recalc);
     ro.observe(vp);
-    return () => ro.disconnect();
+
+    // Recalculate column count when chapter images finish loading so page counts
+    // and image placement never shift or clip mid-read
+    const imgs = Array.from(content.querySelectorAll("img"));
+    const onImgSettled = () => recalc();
+    for (const img of imgs) {
+      if (!img.complete) {
+        img.addEventListener("load", onImgSettled, { once: true });
+        img.addEventListener("error", onImgSettled, { once: true });
+      }
+    }
+
+    return () => {
+      ro.disconnect();
+      for (const img of imgs) {
+        img.removeEventListener("load", onImgSettled);
+        img.removeEventListener("error", onImgSettled);
+      }
+    };
   }, [
     chapter.bookId,
     chapter.chapterIndex,

@@ -595,13 +595,8 @@ fn num_val(obj: &Object) -> Option<f32> {
     }
 }
 
-fn extract_page_images(
-    doc: &Document,
-    page_id: ObjectId,
-    page_number: u32,
-    assets_dir: &Path,
-) -> Vec<ExtractedImage> {
-    let mut images = Vec::new();
+fn page_xobjects<'a>(doc: &'a Document, page_id: ObjectId) -> HashMap<Vec<u8>, Object> {
+    let mut map = HashMap::new();
     for res in collect_page_resource_dicts(doc, page_id) {
         let Ok(xobj_entry) = res.get(b"XObject") else {
             continue;
@@ -612,43 +607,103 @@ fn extract_page_images(
         let Ok(xobj_dict) = xobj_deref.as_dict() else {
             continue;
         };
-
         for (name, obj) in xobj_dict.iter() {
-            let Ok((_, deref)) = doc.dereference(obj) else {
-                continue;
-            };
-            let Ok(stream) = deref.as_stream() else {
-                continue;
-            };
-            let is_image = stream
-                .dict
-                .get(b"Subtype")
-                .ok()
-                .and_then(|s| s.as_name().ok())
-                .is_some_and(|n| n == b"Image");
-            if !is_image {
-                continue;
-            }
-            let filter = stream
-                .dict
-                .get(b"Filter")
-                .ok()
-                .and_then(|f| f.as_name().ok());
-            if filter == Some(b"DCTDecode") {
-                let safe =
-                    String::from_utf8_lossy(name).replace(|c: char| !c.is_alphanumeric(), "_");
-                let path = assets_dir.join(format!("pdf_p{page_number}_{safe}.jpg"));
-                if std::fs::write(&path, &stream.content).is_ok() {
-                    images.push(ExtractedImage {
-                        file_path: local_path_to_file_url(&path),
-                        y: 0.0,
-                        alt: format!("Imagen página {page_number}"),
-                    });
-                }
-            }
+            map.entry(name.clone()).or_insert_with(|| obj.clone());
         }
     }
-    images
+    map
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Matrix2D {
+    a: f32,
+    b: f32,
+    c: f32,
+    d: f32,
+    e: f32,
+    f: f32,
+}
+
+impl Matrix2D {
+    fn identity() -> Self {
+        Self {
+            a: 1.0,
+            b: 0.0,
+            c: 0.0,
+            d: 1.0,
+            e: 0.0,
+            f: 0.0,
+        }
+    }
+
+    /// Concatenates `next` onto `self` per PDF `cm` spec (`next * self`).
+    fn concat(self, next: Self) -> Self {
+        Self {
+            a: next.a * self.a + next.b * self.c,
+            b: next.a * self.b + next.b * self.d,
+            c: next.c * self.a + next.d * self.c,
+            d: next.c * self.b + next.d * self.d,
+            e: next.e * self.a + next.f * self.c + self.e,
+            f: next.e * self.b + next.f * self.d + self.f,
+        }
+    }
+}
+
+fn save_xobject_image(
+    doc: &Document,
+    xobj: &Object,
+    name: &[u8],
+    page_number: u32,
+    assets_dir: &Path,
+    saved_cache: &mut HashMap<ObjectId, String>,
+) -> Option<(String, String)> {
+    let oid_opt = xobj.as_reference().ok();
+    if let Some(oid) = oid_opt {
+        if let Some(existing) = saved_cache.get(&oid) {
+            let key = format!("oid:{}_{}", oid.0, oid.1);
+            return Some((existing.clone(), key));
+        }
+    }
+
+    let (_, deref) = doc.dereference(xobj).ok()?;
+    let stream = deref.as_stream().ok()?;
+    let is_image = stream
+        .dict
+        .get(b"Subtype")
+        .ok()
+        .and_then(|s| s.as_name().ok())
+        .is_some_and(|n| n == b"Image");
+    if !is_image {
+        return None;
+    }
+
+    let filter = stream
+        .dict
+        .get(b"Filter")
+        .ok()
+        .and_then(|f| f.as_name().ok());
+    if filter != Some(b"DCTDecode") {
+        return None;
+    }
+
+    let safe = String::from_utf8_lossy(name).replace(|c: char| !c.is_alphanumeric(), "_");
+    let file_name = if let Some(oid) = oid_opt {
+        format!("pdf_img_{}_{}.jpg", oid.0, oid.1)
+    } else {
+        format!("pdf_p{page_number}_{safe}.jpg")
+    };
+    let path = assets_dir.join(&file_name);
+    if !path.exists() {
+        std::fs::write(&path, &stream.content).ok()?;
+    }
+    let url = local_path_to_file_url(&path);
+    let key = if let Some(oid) = oid_opt {
+        saved_cache.insert(oid, url.clone());
+        format!("oid:{}_{}", oid.0, oid.1)
+    } else {
+        url.clone()
+    };
+    Some((url, key))
 }
 
 fn extract_single_page(
@@ -657,11 +712,18 @@ fn extract_single_page(
     page_id: ObjectId,
     assets_dir: Option<&Path>,
     font_cache: &mut HashMap<ObjectId, FontDecoder>,
+    image_cache: &mut HashMap<ObjectId, String>,
 ) -> ExtractedPage {
     let (width, height) = get_page_box(doc, page_id);
     let fonts = page_font_decoders(doc, page_id, font_cache);
+    let xobjects = if assets_dir.is_some() {
+        page_xobjects(doc, page_id)
+    } else {
+        HashMap::new()
+    };
     let default_font = FontDecoder::default();
     let mut spans = Vec::new();
+    let mut images = Vec::new();
 
     if let Ok(content_bytes) = doc.get_page_content(page_id) {
         if let Ok(content) = Content::decode(&content_bytes) {
@@ -673,6 +735,8 @@ fn extract_single_page(
             let mut tm_scale = 1.0f32;
             let mut leading = 14.0f32;
             let mut active_font: &FontDecoder = &default_font;
+            let mut ctm = Matrix2D::identity();
+            let mut ctm_stack: Vec<Matrix2D> = Vec::new();
 
             let emit_text = |text: String,
                              spans: &mut Vec<TextSpan>,
@@ -697,6 +761,51 @@ fn extract_single_page(
 
             for op in &content.operations {
                 match op.operator.as_str() {
+                    "q" => ctm_stack.push(ctm),
+                    "Q" => {
+                        if let Some(prev) = ctm_stack.pop() {
+                            ctm = prev;
+                        }
+                    }
+                    "cm" if op.operands.len() >= 6 => {
+                        let m = Matrix2D {
+                            a: num_val(&op.operands[0]).unwrap_or(1.0),
+                            b: num_val(&op.operands[1]).unwrap_or(0.0),
+                            c: num_val(&op.operands[2]).unwrap_or(0.0),
+                            d: num_val(&op.operands[3]).unwrap_or(1.0),
+                            e: num_val(&op.operands[4]).unwrap_or(0.0),
+                            f: num_val(&op.operands[5]).unwrap_or(0.0),
+                        };
+                        ctm = ctm.concat(m);
+                    }
+                    "Do" if !op.operands.is_empty() => {
+                        if let (Some(dir), Ok(xname)) = (assets_dir, op.operands[0].as_name()) {
+                            if let Some(xobj) = xobjects.get(xname) {
+                                // Only extract images actually drawn on this page with reasonable size
+                                let drawn_w = (ctm.a * ctm.a + ctm.b * ctm.b).sqrt();
+                                let drawn_h = (ctm.c * ctm.c + ctm.d * ctm.d).sqrt();
+                                let is_tiny_decor = drawn_w < 24.0 || drawn_h < 24.0;
+                                if !is_tiny_decor {
+                                    if let Some((file_path, dedup_key)) = save_xobject_image(
+                                        doc,
+                                        xobj,
+                                        xname,
+                                        page_number,
+                                        dir,
+                                        image_cache,
+                                    ) {
+                                        let y_center = ctm.f + ctm.d * 0.5;
+                                        images.push(ExtractedImage {
+                                            file_path,
+                                            y: y_center.clamp(0.0, height),
+                                            alt: format!("Imagen página {page_number}"),
+                                            dedup_key,
+                                        });
+                                    }
+                                }
+                            }
+                        }
+                    }
                     "BT" => {
                         cur_x = 0.0;
                         cur_y = 0.0;
@@ -818,10 +927,6 @@ fn extract_single_page(
         }
     }
 
-    let images = assets_dir
-        .map(|dir| extract_page_images(doc, page_id, page_number, dir))
-        .unwrap_or_default();
-
     ExtractedPage {
         page_number,
         width,
@@ -836,6 +941,7 @@ impl PdfExtractor for LopdfExtractor {
         let doc = Document::load(file_path)
             .map_err(|e| AppError::Parse(format!("Failed to load PDF: {e}")))?;
         let mut font_cache: HashMap<ObjectId, FontDecoder> = HashMap::new();
+        let mut image_cache: HashMap<ObjectId, String> = HashMap::new();
         let mut pages = Vec::new();
         for (page_num, page_id) in doc.get_pages() {
             pages.push(extract_single_page(
@@ -844,6 +950,7 @@ impl PdfExtractor for LopdfExtractor {
                 page_id,
                 Some(assets_dir),
                 &mut font_cache,
+                &mut image_cache,
             ));
         }
         if pages.is_empty() {
@@ -876,7 +983,15 @@ pub fn render_pdf_page_cached(
         .ok_or_else(|| AppError::NotFound(format!("PDF page {page_number}")))?;
 
     let mut font_cache: HashMap<ObjectId, FontDecoder> = HashMap::new();
-    let page = extract_single_page(&doc, page_number, page_id, None, &mut font_cache);
+    let mut image_cache: HashMap<ObjectId, String> = HashMap::new();
+    let page = extract_single_page(
+        &doc,
+        page_number,
+        page_id,
+        None,
+        &mut font_cache,
+        &mut image_cache,
+    );
     let view_w = page.width.max(1.0);
     let view_h = page.height.max(1.0);
     let target_w = width_px.clamp(320, 2400);
@@ -1058,5 +1173,111 @@ mod tests {
             "got: {}",
             book.chapters[0].plain_text
         );
+    }
+
+    #[test]
+    fn extracts_image_only_on_page_that_draws_it_with_do_operator() {
+        let dir = tempfile::tempdir().unwrap();
+        let pdf_path = dir.path().join("shared_res.pdf");
+        let assets_dir = dir.path().join("assets");
+        std::fs::create_dir_all(&assets_dir).unwrap();
+
+        let mut doc = Document::with_version("1.5");
+        let pages_id = doc.new_object_id();
+        let font_id = doc.add_object(dictionary! {
+            "Type" => "Font",
+            "Subtype" => "Type1",
+            "BaseFont" => "Helvetica",
+        });
+        let img_id = doc.add_object(Stream::new(
+            dictionary! {
+                "Type" => "XObject",
+                "Subtype" => "Image",
+                "Filter" => "DCTDecode",
+                "Width" => 100,
+                "Height" => 80,
+            },
+            vec![0xFF, 0xD8, 0xFF, 0xD9],
+        ));
+        // Shared /Resources across all 3 pages (classic PDF pattern)
+        let shared_res_id = doc.add_object(dictionary! {
+            "Font" => dictionary! { "F1" => font_id },
+            "XObject" => dictionary! { "Im1" => img_id },
+        });
+
+        let p1_content = Content {
+            operations: vec![
+                Operation::new("BT", vec![]),
+                Operation::new("Tf", vec!["F1".into(), 11.into()]),
+                Operation::new("Td", vec![60.into(), 600.into()]),
+                Operation::new("Tj", vec![Object::string_literal("Solo texto pagina uno con contenido suficiente.")]),
+                Operation::new("ET", vec![]),
+            ],
+        };
+        let p2_content = Content {
+            operations: vec![
+                Operation::new("BT", vec![]),
+                Operation::new("Tf", vec!["F1".into(), 11.into()]),
+                Operation::new("Td", vec![60.into(), 700.into()]),
+                Operation::new("Tj", vec![Object::string_literal("Texto arriba de la imagen.")]),
+                Operation::new("ET", vec![]),
+                Operation::new("q", vec![]),
+                Operation::new("cm", vec![200.into(), 0.into(), 0.into(), 150.into(), 60.into(), 400.into()]),
+                Operation::new("Do", vec!["Im1".into()]),
+                Operation::new("Q", vec![]),
+                Operation::new("BT", vec![]),
+                Operation::new("Tf", vec!["F1".into(), 11.into()]),
+                Operation::new("Td", vec![60.into(), 200.into()]),
+                Operation::new("Tj", vec![Object::string_literal("Texto debajo de la imagen.")]),
+                Operation::new("ET", vec![]),
+            ],
+        };
+        let p3_content = Content {
+            operations: vec![
+                Operation::new("BT", vec![]),
+                Operation::new("Tf", vec!["F1".into(), 11.into()]),
+                Operation::new("Td", vec![60.into(), 600.into()]),
+                Operation::new("Tj", vec![Object::string_literal("Solo texto pagina tres sin ninguna imagen.")]),
+                Operation::new("ET", vec![]),
+            ],
+        };
+
+        let c1 = doc.add_object(Stream::new(dictionary! {}, p1_content.encode().unwrap()));
+        let c2 = doc.add_object(Stream::new(dictionary! {}, p2_content.encode().unwrap()));
+        let c3 = doc.add_object(Stream::new(dictionary! {}, p3_content.encode().unwrap()));
+
+        let mut kids = Vec::new();
+        for cid in [c1, c2, c3] {
+            let pid = doc.add_object(dictionary! {
+                "Type" => "Page",
+                "Parent" => pages_id,
+                "Contents" => cid,
+                "Resources" => shared_res_id,
+                "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+            });
+            kids.push(pid.into());
+        }
+        doc.objects.insert(
+            pages_id,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages",
+                "Kids" => kids,
+                "Count" => 3,
+            }),
+        );
+        let catalog_id = doc.add_object(dictionary! {
+            "Type" => "Catalog",
+            "Pages" => pages_id,
+        });
+        doc.trailer.set("Root", catalog_id);
+        doc.save(&pdf_path).unwrap();
+
+        let book = crate::parsers::pdf::parse_pdf_file(&pdf_path, &assets_dir, "Shared").unwrap();
+        let html = &book.chapters[0].content_html;
+        assert_eq!(html.matches("<img").count(), 1, "Image must only appear once, got: {html}");
+        let above = html.find("Texto arriba").unwrap();
+        let img_pos = html.find("<img").unwrap();
+        let below = html.find("Texto debajo").unwrap();
+        assert!(above < img_pos && img_pos < below, "Image misplaced: {html}");
     }
 }
