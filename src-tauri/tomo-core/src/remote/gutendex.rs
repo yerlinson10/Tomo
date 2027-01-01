@@ -51,13 +51,29 @@ fn pick_download_format(formats: &HashMap<String, String>) -> Option<(BookFormat
     None
 }
 
-pub fn parse_gutendex_response(json_str: &str) -> AppResult<GutendexSearchResult> {
+pub fn parse_gutendex_response(
+    json_str: &str,
+    requested_language: Option<&str>,
+) -> AppResult<GutendexSearchResult> {
+    let req_lang = requested_language
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && *l != "all")
+        .map(str::to_ascii_lowercase);
     let page: GutendexPage = serde_json::from_str(json_str)?;
     let mut results = Vec::new();
     for item in page.results {
         let Some((format, download_url)) = pick_download_format(&item.formats) else {
             continue;
         };
+        if let Some(ref want) = req_lang {
+            if !item
+                .languages
+                .iter()
+                .any(|l| l.eq_ignore_ascii_case(want))
+            {
+                continue;
+            }
+        }
         let author = item
             .authors
             .into_iter()
@@ -65,7 +81,11 @@ pub fn parse_gutendex_response(json_str: &str) -> AppResult<GutendexSearchResult
             .collect::<Vec<_>>()
             .join(", ");
         let cover_url = item.formats.get("image/jpeg").cloned();
-        let language = item.languages.into_iter().next();
+        let language = if let Some(ref want) = req_lang {
+            Some(want.clone())
+        } else {
+            item.languages.into_iter().next()
+        };
         let description = item
             .summaries
             .into_iter()
@@ -120,7 +140,7 @@ pub async fn search_gutendex(
         .error_for_status()?
         .text()
         .await?;
-    parse_gutendex_response(&body)
+    parse_gutendex_response(&body, language)
 }
 
 #[cfg(test)]
@@ -148,7 +168,7 @@ mod tests {
             }
           ]
         }"#;
-        let res = parse_gutendex_response(mock).unwrap();
+        let res = parse_gutendex_response(mock, Some("es")).unwrap();
         assert!(res.has_next);
         assert_eq!(res.results.len(), 1);
         assert_eq!(res.results[0].title, "Don Quijote");

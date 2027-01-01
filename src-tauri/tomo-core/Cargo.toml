@@ -7,7 +7,7 @@ description = "Tauri-independent core library for Tomo (SQLite FTS5, parsers, PD
 [dependencies]
 rusqlite = { version = "0.32", features = ["bundled"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "fs", "sync", "time", "net", "io-util"] }
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "json"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "json", "gzip"] }
 futures-util = "0.3"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 quick-xml = "0.37"

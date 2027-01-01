@@ -59,8 +59,10 @@ const BUILTIN_OPDS_PRESETS = [
   },
 ];
 
-// In-memory LRU cache so switching filters or repeating queries is instant
+// In-memory LRU cache + in-flight request deduplication so switching filters,
+// repeating queries, or scrolling to a prefetched next page is instant.
 const searchCache = new Map<string, GutendexSearchResult>();
+const inFlightRequests = new Map<string, Promise<GutendexSearchResult>>();
 
 function cacheGet(key: string): GutendexSearchResult | undefined {
   const hit = searchCache.get(key);
@@ -74,10 +76,62 @@ function cacheGet(key: string): GutendexSearchResult | undefined {
 function cacheSet(key: string, val: GutendexSearchResult) {
   if (searchCache.has(key)) searchCache.delete(key);
   searchCache.set(key, val);
-  while (searchCache.size > 40) {
+  while (searchCache.size > 60) {
     const oldest = searchCache.keys().next().value;
     if (oldest !== undefined) searchCache.delete(oldest);
   }
+}
+
+function makeFilterKey(src: ExploreSource, lang: LanguageFilter, q: string): string {
+  return `${src}|${lang}|${q.trim().toLowerCase()}`;
+}
+
+function fetchSearchPage(
+  src: Exclude<ExploreSource, "opds">,
+  q: string,
+  lang: LanguageFilter,
+  p: number
+): Promise<GutendexSearchResult> {
+  const trimmed = q.trim();
+  const langParam = lang === "all" ? null : lang;
+  const key = `${makeFilterKey(src, lang, trimmed)}|${p}`;
+
+  const cached = cacheGet(key);
+  if (cached) return Promise.resolve(cached);
+
+  const existing = inFlightRequests.get(key);
+  if (existing) return existing;
+
+  const req = (
+    src === "all"
+      ? api.searchRemoteBooks(trimmed, p, langParam)
+      : src === "gutendex"
+      ? api.searchGutendex(trimmed, p, langParam)
+      : api.searchOpenLibrary(trimmed, p, langParam)
+  )
+    .then((res) => {
+      cacheSet(key, res);
+      return res;
+    })
+    .finally(() => {
+      inFlightRequests.delete(key);
+    });
+
+  inFlightRequests.set(key, req);
+  return req;
+}
+
+function mergeUniqueBooks(prev: RemoteBook[], incoming: RemoteBook[]): RemoteBook[] {
+  if (incoming.length === 0) return prev;
+  const seen = new Set(prev.map((b) => b.sourceId));
+  const merged = [...prev];
+  for (const book of incoming) {
+    if (!seen.has(book.sourceId)) {
+      seen.add(book.sourceId);
+      merged.push(book);
+    }
+  }
+  return merged;
 }
 
 interface ExploreViewProps {
@@ -111,6 +165,9 @@ export function ExploreView({
   const [opdsHistory, setOpdsHistory] = useState<string[]>([]);
 
   const reqSeqRef = useRef(0);
+  const activeFilterKeyRef = useRef(makeFilterKey("all", "es", ""));
+  const loadingMoreRef = useRef(false);
+  const prefetchTimerRef = useRef<number | null>(null);
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
   const mainScrollRef = useRef<HTMLElement | null>(null);
 
@@ -126,6 +183,20 @@ export function ExploreView({
     void loadCatalogs();
   }, [loadCatalogs]);
 
+  const schedulePrefetch = useCallback(
+    (src: Exclude<ExploreSource, "opds">, q: string, lang: LanguageFilter, nextPage: number) => {
+      if (prefetchTimerRef.current !== null) {
+        window.clearTimeout(prefetchTimerRef.current);
+      }
+      const expectedKey = makeFilterKey(src, lang, q);
+      prefetchTimerRef.current = window.setTimeout(() => {
+        if (activeFilterKeyRef.current !== expectedKey) return;
+        void fetchSearchPage(src, q, lang, nextPage).catch(() => {});
+      }, 200);
+    },
+    []
+  );
+
   const executeSearch = useCallback(
     async (
       src: ExploreSource,
@@ -136,62 +207,107 @@ export function ExploreView({
     ) => {
       if (src === "opds") return;
       const trimmed = q.trim();
-      const langParam = lang === "all" ? null : lang;
-      const key = `${src}|${lang}|${trimmed.toLowerCase()}|${p}`;
+      const filterKey = makeFilterKey(src, lang, trimmed);
+      const cacheKey = `${filterKey}|${p}`;
 
-      const cached = cacheGet(key);
+      if (!append) {
+        activeFilterKeyRef.current = filterKey;
+      } else if (activeFilterKeyRef.current !== filterKey) {
+        return;
+      }
+
+      // Always bump sequence BEFORE checking cache so stale in-flight requests
+      // from previous filters can never overwrite or append to this result.
+      const seq = ++reqSeqRef.current;
+
+      const cached = cacheGet(cacheKey);
       if (cached) {
-        setBooks((prev) => (append ? [...prev, ...cached.results] : cached.results));
+        loadingMoreRef.current = false;
+        setBooks((prev) =>
+          append ? mergeUniqueBooks(prev, cached.results) : cached.results
+        );
         setHasNext(cached.hasNext);
         setPage(p);
         setError(null);
         setLoading(false);
         setLoadingMore(false);
+        if (cached.hasNext) {
+          schedulePrefetch(src, trimmed, lang, p + 1);
+        }
         return;
       }
 
-      const seq = ++reqSeqRef.current;
-      if (append) setLoadingMore(true);
-      else setLoading(true);
+      if (append) {
+        loadingMoreRef.current = true;
+        setLoadingMore(true);
+      } else {
+        loadingMoreRef.current = false;
+        setLoading(true);
+      }
       setError(null);
 
       try {
-        const res =
-          src === "all"
-            ? await api.searchRemoteBooks(trimmed, p, langParam)
-            : src === "gutendex"
-            ? await api.searchGutendex(trimmed, p, langParam)
-            : await api.searchOpenLibrary(trimmed, p, langParam);
+        const res = await fetchSearchPage(src, trimmed, lang, p);
 
-        if (seq !== reqSeqRef.current) return;
-        cacheSet(key, res);
-        setBooks((prev) => (append ? [...prev, ...res.results] : res.results));
+        if (seq !== reqSeqRef.current || activeFilterKeyRef.current !== filterKey) {
+          return;
+        }
+        setBooks((prev) =>
+          append ? mergeUniqueBooks(prev, res.results) : res.results
+        );
         setHasNext(res.hasNext);
         setPage(p);
+        if (res.hasNext) {
+          schedulePrefetch(src, trimmed, lang, p + 1);
+        }
       } catch (e) {
-        if (seq !== reqSeqRef.current) return;
+        if (seq !== reqSeqRef.current || activeFilterKeyRef.current !== filterKey) {
+          return;
+        }
         setError(e instanceof Error ? e.message : String(e));
       } finally {
         if (seq === reqSeqRef.current) {
+          loadingMoreRef.current = false;
           setLoading(false);
           setLoadingMore(false);
         }
       }
     },
-    []
+    [schedulePrefetch]
   );
 
-  // Fluid live debounced search whenever source, language, or query changes
+  // Fluid live debounced search whenever source, language, or query changes.
+  // Immediately invalidates any in-flight pagination and resets scroll/hasNext
+  // so the infinite-scroll observer can never fire with stale filter state.
   useEffect(() => {
+    if (prefetchTimerRef.current !== null) {
+      window.clearTimeout(prefetchTimerRef.current);
+      prefetchTimerRef.current = null;
+    }
     if (source === "opds") return;
-    const delay = query.trim().length > 0 ? 380 : 0;
+
+    reqSeqRef.current += 1;
+    activeFilterKeyRef.current = makeFilterKey(source, language, query);
+    loadingMoreRef.current = false;
+    setLoadingMore(false);
+    setHasNext(false);
+    setPage(1);
+    mainScrollRef.current?.scrollTo({ top: 0 });
+
+    const delay = query.trim().length > 0 ? 320 : 0;
     const timer = window.setTimeout(() => {
       void executeSearch(source, query, language, 1, false);
     }, delay);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      if (prefetchTimerRef.current !== null) {
+        window.clearTimeout(prefetchTimerRef.current);
+        prefetchTimerRef.current = null;
+      }
+    };
   }, [source, language, query, executeSearch]);
 
-  // Infinite scroll: prefetch next page automatically ~350px before reaching the bottom
+  // Infinite scroll: load next page ~600px before reaching the bottom (usually a 0ms cache hit)
   useEffect(() => {
     if (source === "opds" || !hasNext || loading || loadingMore) return;
     const sentinel = loadMoreRef.current;
@@ -200,11 +316,11 @@ export function ExploreView({
 
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries[0]?.isIntersecting) {
+        if (entries[0]?.isIntersecting && !loadingMoreRef.current) {
           void executeSearch(source, query, language, page + 1, true);
         }
       },
-      { root, rootMargin: "0px 0px 360px 0px", threshold: 0.01 }
+      { root, rootMargin: "0px 0px 600px 0px", threshold: 0.01 }
     );
     observer.observe(sentinel);
     return () => observer.disconnect();
