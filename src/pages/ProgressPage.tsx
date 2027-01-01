@@ -1,5 +1,6 @@
 import { motion } from "framer-motion";
 import { Award, BookOpen, Check, Clock, Flame, Sparkles, Target } from "lucide-react";
+import { AppMenuButton } from "../components/layout/AppMenu";
 import { GoalRing } from "../components/progress/GoalRing";
 import type { useReadingStats } from "../hooks/useReadingStats";
 
@@ -11,6 +12,7 @@ interface ProgressPageProps {
   finishedBooksCount: number;
   onChangeGoal: (minutes: number) => void;
   onStartReading: () => void;
+  onOpenMenu: () => void;
 }
 
 const GOAL_PRESETS = [10, 15, 30, 45, 60];
@@ -21,6 +23,7 @@ export function ProgressPage({
   finishedBooksCount,
   onChangeGoal,
   onStartReading,
+  onOpenMenu,
 }: ProgressPageProps) {
   const milestones = [
     {
@@ -55,13 +58,16 @@ export function ProgressPage({
     <div className="flex h-full flex-col bg-app text-fg">
       <header className="safe-top border-b border-line bg-app/95 px-4 pb-3 pt-4 backdrop-blur-sm">
         <div className="mx-auto flex max-w-2xl items-center justify-between">
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-fg">
-              Tu progreso
-            </h1>
-            <p className="text-[11px] text-muted">
-              Construye tu hábito de lectura día a día
-            </p>
+          <div className="flex min-w-0 items-center gap-1">
+            <AppMenuButton onOpen={onOpenMenu} />
+            <div>
+              <h1 className="text-xl font-bold tracking-tight text-fg">
+                Tu progreso
+              </h1>
+              <p className="text-[11px] text-muted">
+                Construye tu hábito de lectura día a día
+              </p>
+            </div>
           </div>
           <div className="bg-streak-soft flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold">
             <Flame className="h-4 w-4" />

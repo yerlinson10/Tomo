@@ -11,7 +11,14 @@ CREATE TABLE IF NOT EXISTS books (
   progress        REAL NOT NULL DEFAULT 0.0,
   is_favorite     INTEGER NOT NULL DEFAULT 0,
   added_at        INTEGER NOT NULL,
-  last_read_at    INTEGER
+  last_read_at    INTEGER,
+  series          TEXT NOT NULL DEFAULT '',
+  language        TEXT NOT NULL DEFAULT '',
+  book_note       TEXT NOT NULL DEFAULT '',
+  is_read         INTEGER NOT NULL DEFAULT 0,
+  progress_before_read REAL,
+  chapter_before_read  INTEGER,
+  offset_before_read   INTEGER
 );
 
 CREATE TABLE IF NOT EXISTS chapters (
@@ -64,3 +71,33 @@ CREATE TABLE IF NOT EXISTS opds_catalogs (
   url        TEXT NOT NULL UNIQUE,
   added_at   INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS collections (
+  id          TEXT PRIMARY KEY,
+  name        TEXT NOT NULL,
+  created_at  INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS collection_books (
+  collection_id TEXT NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+  book_id       TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+  added_at      INTEGER NOT NULL,
+  PRIMARY KEY (collection_id, book_id)
+);
+
+CREATE TABLE IF NOT EXISTS dictionary_entries (
+  pack_id     TEXT NOT NULL,
+  word        TEXT NOT NULL,
+  payload     TEXT NOT NULL,
+  PRIMARY KEY (pack_id, word)
+);
+
+CREATE TABLE IF NOT EXISTS dictionary_packs (
+  id            TEXT PRIMARY KEY,
+  label         TEXT NOT NULL,
+  entry_count   INTEGER NOT NULL DEFAULT 0,
+  downloaded_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_collection_books_book ON collection_books(book_id);
+CREATE INDEX IF NOT EXISTS idx_dictionary_word ON dictionary_entries(word);

@@ -9,6 +9,20 @@ export interface ReaderSettings {
   marginHorizontalPx: number;
 }
 
+export interface AppSettings {
+  dictionaryLanguage: string;
+  ttsRate: number;
+  ttsVoiceUri: string;
+  ttsLang: string;
+}
+
+export const DEFAULT_APP_SETTINGS: AppSettings = {
+  dictionaryLanguage: "es",
+  ttsRate: 1,
+  ttsVoiceUri: "",
+  ttsLang: "es-ES",
+};
+
 export const DEFAULT_READER_SETTINGS: ReaderSettings = {
   theme: "light",
   fontFamily: "serif",

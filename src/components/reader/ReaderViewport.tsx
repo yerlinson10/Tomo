@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { applyHighlights } from "../../lib/highlighter";
+import { applyHighlights, applyTtsMarks } from "../../lib/highlighter";
 import { resolveLocalAssetUrl } from "../../lib/ipc";
 import {
   getSelectionOffsets,
@@ -40,6 +40,15 @@ interface ReaderViewportProps {
     selection: { startOffset: number; endOffset: number; selectedText: string } | null
   ) => void;
   onHighlightTap: (highlightId: string) => void;
+  onDismissSelection?: () => void;
+  selectionOpen?: boolean;
+  bottomInsetPx?: number;
+  ttsRange?: {
+    paragraphStart: number;
+    paragraphEnd: number;
+    wordStart: number;
+    wordEnd: number;
+  } | null;
 }
 
 function rewriteAssetImages(html: string): string {
@@ -68,7 +77,15 @@ export function ReaderViewport({
   onPageChange,
   onTextSelected,
   onHighlightTap,
+  onDismissSelection,
+  selectionOpen = false,
+  bottomInsetPx = 0,
+  ttsRange = null,
 }: ReaderViewportProps) {
+  const onTextSelectedRef = useRef(onTextSelected);
+  onTextSelectedRef.current = onTextSelected;
+  const onDismissSelectionRef = useRef(onDismissSelection);
+  onDismissSelectionRef.current = onDismissSelection;
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
 
@@ -133,7 +150,8 @@ export function ReaderViewport({
     const content = contentRef.current;
     if (!content) return;
     applyHighlights(content, chapter.highlights);
-  }, [chapter.bookId, chapter.chapterIndex, chapter.highlights, renderedHtml]);
+    applyTtsMarks(content, ttsRange);
+  }, [chapter.bookId, chapter.chapterIndex, chapter.highlights, renderedHtml, ttsRange]);
 
   // Listen to text selection with debounce
   useEffect(() => {
@@ -141,9 +159,16 @@ export function ReaderViewport({
     const handleSelectionChange = () => {
       if (timer !== null) window.clearTimeout(timer);
       timer = window.setTimeout(() => {
+        const active = document.activeElement;
+        if (
+          active instanceof HTMLElement &&
+          (active.tagName === "TEXTAREA" || active.tagName === "INPUT")
+        ) {
+          return;
+        }
         const content = contentRef.current;
         if (!content) return;
-        onTextSelected(getSelectionOffsets(content));
+        onTextSelectedRef.current(getSelectionOffsets(content));
       }, 150);
     };
     document.addEventListener("selectionchange", handleSelectionChange);
@@ -151,7 +176,7 @@ export function ReaderViewport({
       document.removeEventListener("selectionchange", handleSelectionChange);
       if (timer !== null) window.clearTimeout(timer);
     };
-  }, [onTextSelected]);
+  }, []);
 
   // Measure columns & restore exact page for current charOffset on chapter/settings/resize change
   useLayoutEffect(() => {
@@ -210,6 +235,7 @@ export function ReaderViewport({
     settings.fontFamily,
     settings.lineHeight,
     settings.marginHorizontalPx,
+    bottomInsetPx,
     reportCurrentState,
   ]);
 
@@ -234,10 +260,38 @@ export function ReaderViewport({
               total
             );
       setPageCount(total);
-      setPageIndex(targetIdx);
+      if (targetIdx !== pageIndexRef.current) {
+        setPageIndex(targetIdx);
+      }
       requestAnimationFrame(() => reportCurrentState(targetIdx, total));
     });
   }, [jumpRequest, reportCurrentState]);
+
+  // Keep the spoken word on screen when TTS reflows text onto the next page
+  useEffect(() => {
+    if (!ttsRange) return;
+    const vp = viewportRef.current;
+    const content = contentRef.current;
+    if (!vp || !content) return;
+    const pw = measurePageWidth(vp);
+    const frame = requestAnimationFrame(() => {
+      if (!contentRef.current) return;
+      const total = measureRealPageCount(contentRef.current, pw);
+      const targetIdx = findPageForCharOffset(
+        contentRef.current,
+        ttsRange.wordStart,
+        pw,
+        total
+      );
+      setPageCount(total);
+      if (targetIdx !== pageIndexRef.current) {
+        anchorOffsetRef.current = ttsRange.wordStart;
+        setPageIndex(targetIdx);
+        requestAnimationFrame(() => reportCurrentState(targetIdx, total));
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [ttsRange, bottomInsetPx, reportCurrentState]);
 
   const navigateToPage = useCallback(
     (nextIdx: number) => {
@@ -357,6 +411,23 @@ export function ReaderViewport({
       const mark = target?.closest?.("mark[data-highlight-id]");
       const hlId = mark?.getAttribute("data-highlight-id");
       const sel = window.getSelection();
+      if (selectionOpen) {
+        const range = sel && sel.rangeCount > 0 && !sel.isCollapsed ? sel.getRangeAt(0) : null;
+        const hitSelection = range
+          ? Array.from(range.getClientRects()).some(
+              (rect) =>
+                e.clientX >= rect.left - 4 &&
+                e.clientX <= rect.right + 4 &&
+                e.clientY >= rect.top - 4 &&
+                e.clientY <= rect.bottom + 4
+            )
+          : false;
+        if (!hitSelection) {
+          window.getSelection()?.removeAllRanges();
+          onDismissSelectionRef.current?.();
+          return;
+        }
+      }
       if (hlId && (!sel || sel.isCollapsed)) {
         onHighlightTap(hlId);
         return;
@@ -377,6 +448,7 @@ export function ReaderViewport({
 
   const trackStyle: CSSProperties = {
     width: `${Math.max(1, pageCount) * pageWidth}px`,
+    height: bottomInsetPx > 0 ? `calc(100% - ${bottomInsetPx}px)` : "100%",
     transform: `translate3d(${translateX}px, 0, 0)`,
     transition: isDragging
       ? "none"

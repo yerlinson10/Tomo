@@ -6,6 +6,7 @@ import {
   List,
   Search,
   Type,
+  Volume2,
 } from "lucide-react";
 
 interface ReaderChromeProps {
@@ -26,6 +27,7 @@ interface ReaderChromeProps {
   onOpenAppearance: () => void;
   onOpenOriginalPdf?: () => void;
   onSeekChapter: (chapterIndex: number) => void;
+  onStartTts?: () => void;
 }
 
 export function ReaderChrome({
@@ -46,6 +48,7 @@ export function ReaderChrome({
   onOpenAppearance,
   onOpenOriginalPdf,
   onSeekChapter,
+  onStartTts,
 }: ReaderChromeProps) {
   return (
     <>
@@ -139,7 +142,7 @@ export function ReaderChrome({
             className="tomo-range w-full"
             aria-label="Cambiar capítulo"
           />
-          <div className="grid grid-cols-3 gap-2 pt-0.5">
+          <div className="grid grid-cols-4 gap-1 pt-0.5">
             <button
               type="button"
               onClick={onOpenToc}
@@ -155,6 +158,14 @@ export function ReaderChrome({
             >
               <Highlighter className="h-4 w-4" />
               <span>Notas</span>
+            </button>
+            <button
+              type="button"
+              onClick={onStartTts}
+              className="flex flex-col items-center gap-1 rounded-xl py-2 text-[11px] font-medium text-fg transition-colors hover:bg-surface active:scale-95"
+            >
+              <Volume2 className="h-4 w-4" />
+              <span>Escuchar</span>
             </button>
             <button
               type="button"

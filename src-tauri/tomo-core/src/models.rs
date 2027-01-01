@@ -59,6 +59,55 @@ pub struct BookSummary {
     pub is_favorite: bool,
     pub added_at: i64,
     pub last_read_at: Option<i64>,
+    pub series: String,
+    pub language: String,
+    pub book_note: String,
+    pub is_read: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BookMetadataPatch {
+    pub title: String,
+    pub author: String,
+    pub series: String,
+    pub language: String,
+    pub book_note: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Collection {
+    pub id: String,
+    pub name: String,
+    pub book_count: i64,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DictionarySense {
+    pub pos: String,
+    pub definition: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DictionaryEntry {
+    pub word: String,
+    pub language: String,
+    pub source: String,
+    pub senses: Vec<DictionarySense>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DictionaryPackStatus {
+    pub id: String,
+    pub label: String,
+    pub installed: bool,
+    pub entry_count: i64,
+    pub downloaded_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -201,6 +250,7 @@ pub struct AppPaths {
     pub books_dir: PathBuf,
     pub assets_dir: PathBuf,
     pub pdf_cache_dir: PathBuf,
+    pub dictionaries_dir: PathBuf,
 }
 
 impl AppPaths {
@@ -209,12 +259,14 @@ impl AppPaths {
         let books_dir = root.join("books");
         let assets_dir = root.join("assets");
         let pdf_cache_dir = root.join("cache").join("pdf_pages");
+        let dictionaries_dir = root.join("dictionaries");
         Self {
             root,
             db_path,
             books_dir,
             assets_dir,
             pdf_cache_dir,
+            dictionaries_dir,
         }
     }
 
@@ -223,6 +275,7 @@ impl AppPaths {
         std::fs::create_dir_all(&self.books_dir)?;
         std::fs::create_dir_all(&self.assets_dir)?;
         std::fs::create_dir_all(&self.pdf_cache_dir)?;
+        std::fs::create_dir_all(&self.dictionaries_dir)?;
         Ok(())
     }
 

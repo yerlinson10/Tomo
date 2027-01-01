@@ -16,6 +16,7 @@ import type {
   OpdsFeedResult,
   RemoteBook,
 } from "../../types/catalog";
+import { AppMenuButton } from "../layout/AppMenu";
 import { BottomSheet } from "../layout/BottomSheet";
 import { BookCover } from "../library/BookCard";
 import { DownloadBanner } from "../library/DownloadBanner";
@@ -139,6 +140,7 @@ interface ExploreViewProps {
   onDownload: (book: RemoteBook) => void;
   onDismissDownload: (id: string) => void;
   onOpenBook: (bookId: string) => void;
+  onOpenMenu: () => void;
 }
 
 export function ExploreView({
@@ -146,6 +148,7 @@ export function ExploreView({
   onDownload,
   onDismissDownload,
   onOpenBook,
+  onOpenMenu,
 }: ExploreViewProps) {
   const [source, setSource] = useState<ExploreSource>("all");
   const [language, setLanguage] = useState<LanguageFilter>("es");
@@ -371,11 +374,14 @@ export function ExploreView({
     <div className="animate-view-enter flex h-full flex-col bg-app text-fg">
       <header className="safe-top relative border-b border-line bg-app/95 px-4 pb-3 pt-4 backdrop-blur-sm">
         <div className="mx-auto flex max-w-2xl items-center justify-between">
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-fg">
-              Explorar
-            </h1>
-            <p className="text-[11px] text-muted">{activeSummary}</p>
+          <div className="flex min-w-0 items-center gap-1">
+            <AppMenuButton onOpen={onOpenMenu} />
+            <div>
+              <h1 className="text-xl font-bold tracking-tight text-fg">
+                Explorar
+              </h1>
+              <p className="text-[11px] text-muted">{activeSummary}</p>
+            </div>
           </div>
           {source === "opds" && (
             <button

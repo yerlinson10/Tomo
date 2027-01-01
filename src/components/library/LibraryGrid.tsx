@@ -5,9 +5,13 @@ import { BookCard } from "./BookCard";
 interface LibraryGridProps {
   books: BookSummary[];
   layout: "list" | "grid";
+  selectionMode?: boolean;
+  selectedIds?: Set<string>;
   onOpen: (bookId: string) => void;
   onToggleFavorite: (bookId: string) => void;
   onRequestDelete: (book: BookSummary) => void;
+  onLongPress?: (book: BookSummary) => void;
+  onToggleSelect?: (bookId: string) => void;
   onImport: () => void;
   onGoExplore?: () => void;
 }
@@ -15,9 +19,13 @@ interface LibraryGridProps {
 export function LibraryGrid({
   books,
   layout,
+  selectionMode = false,
+  selectedIds,
   onOpen,
   onToggleFavorite,
   onRequestDelete,
+  onLongPress,
+  onToggleSelect,
   onImport,
   onGoExplore,
 }: LibraryGridProps) {
@@ -66,6 +74,10 @@ export function LibraryGrid({
             onOpen={onOpen}
             onToggleFavorite={onToggleFavorite}
             onRequestDelete={onRequestDelete}
+            selectionMode={selectionMode}
+            selected={selectedIds?.has(book.id) ?? false}
+            onLongPress={onLongPress}
+            onToggleSelect={onToggleSelect}
           />
         ))}
       </div>
@@ -82,6 +94,10 @@ export function LibraryGrid({
           onOpen={onOpen}
           onToggleFavorite={onToggleFavorite}
           onRequestDelete={onRequestDelete}
+          selectionMode={selectionMode}
+          selected={selectedIds?.has(book.id) ?? false}
+          onLongPress={onLongPress}
+          onToggleSelect={onToggleSelect}
         />
       ))}
     </div>

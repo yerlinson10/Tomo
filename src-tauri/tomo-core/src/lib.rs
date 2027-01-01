@@ -12,8 +12,8 @@ pub use models::*;
 mod tests {
     use super::*;
     use crate::db::books::{
-        delete_book, get_book, insert_book, list_books, toggle_favorite, update_reading_progress,
-        NewBook,
+        delete_book, get_book, insert_book, list_books, set_book_read, toggle_favorite,
+        update_reading_progress, NewBook,
     };
     use crate::db::chapters::{get_chapter_content, get_toc, insert_chapters_batch, NewChapter};
     use crate::db::Database;
@@ -131,6 +131,23 @@ mod tests {
             }],
         );
         assert!(err.is_err());
+    }
+
+    #[test]
+    fn unread_restores_progress_saved_before_marking_read() {
+        let mut db = Database::open_in_memory().unwrap();
+        seed_book(&mut db, "b1", "Libro Uno");
+        update_reading_progress(&db, "b1", 1, 12, 0.42).unwrap();
+
+        let marked = set_book_read(&db, "b1", true).unwrap();
+        assert!(marked.is_read);
+        assert!((marked.progress - 1.0).abs() < 1e-6);
+
+        let restored = set_book_read(&db, "b1", false).unwrap();
+        assert!(!restored.is_read);
+        assert_eq!(restored.current_chapter, 1);
+        assert_eq!(restored.current_offset, 12);
+        assert!((restored.progress - 0.42).abs() < 1e-6);
     }
 
     #[test]

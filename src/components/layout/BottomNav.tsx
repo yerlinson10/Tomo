@@ -1,7 +1,7 @@
 import { motion } from "framer-motion";
 import { BookOpen, Compass, Flame } from "lucide-react";
 
-export type AppTab = "library" | "explore" | "progress";
+export type AppTab = "library" | "explore" | "progress" | "settings";
 
 interface BottomNavProps {
   activeTab: AppTab;

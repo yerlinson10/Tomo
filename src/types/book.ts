@@ -14,6 +14,45 @@ export interface BookSummary {
   isFavorite: boolean;
   addedAt: number;
   lastReadAt: number | null;
+  series: string;
+  language: string;
+  bookNote: string;
+  isRead: boolean;
+}
+
+export interface BookMetadataPatch {
+  title: string;
+  author: string;
+  series: string;
+  language: string;
+  bookNote: string;
+}
+
+export interface Collection {
+  id: string;
+  name: string;
+  bookCount: number;
+  createdAt: number;
+}
+
+export interface DictionarySense {
+  pos: string;
+  definition: string;
+}
+
+export interface DictionaryEntry {
+  word: string;
+  language: string;
+  source: string;
+  senses: DictionarySense[];
+}
+
+export interface DictionaryPackStatus {
+  id: string;
+  label: string;
+  installed: boolean;
+  entryCount: number;
+  downloadedAt: number | null;
 }
 
 export interface ChapterMeta {

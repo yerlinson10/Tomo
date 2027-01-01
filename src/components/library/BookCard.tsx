@@ -1,5 +1,6 @@
 import { motion } from "framer-motion";
-import { Heart, MoreVertical } from "lucide-react";
+import { Check, Heart, MoreVertical } from "lucide-react";
+import { useLongPress } from "../../hooks/useLongPress";
 import { resolveLocalAssetUrl } from "../../lib/ipc";
 import type { BookSummary } from "../../types/book";
 
@@ -88,19 +89,37 @@ export function BookCover({
 interface BookCardProps {
   book: BookSummary;
   layout: "list" | "grid";
+  selectionMode?: boolean;
+  selected?: boolean;
   onOpen: (bookId: string) => void;
   onToggleFavorite: (bookId: string) => void;
   onRequestDelete: (book: BookSummary) => void;
+  onLongPress?: (book: BookSummary) => void;
+  onToggleSelect?: (bookId: string) => void;
 }
 
 export function BookCard({
   book,
   layout,
+  selectionMode = false,
+  selected = false,
   onOpen,
   onToggleFavorite,
   onRequestDelete,
+  onLongPress,
+  onToggleSelect,
 }: BookCardProps) {
   const pct = Math.round(book.progress * 100);
+  const longPress = useLongPress(() => onLongPress?.(book));
+
+  const handleOpen = () => {
+    if (longPress.consumeClick()) return;
+    if (selectionMode) {
+      onToggleSelect?.(book.id);
+      return;
+    }
+    onOpen(book.id);
+  };
 
   if (layout === "grid") {
     return (
@@ -112,7 +131,11 @@ export function BookCard({
       >
         <button
           type="button"
-          onClick={() => onOpen(book.id)}
+          onClick={handleOpen}
+          onPointerDown={longPress.onPointerDown}
+          onPointerMove={longPress.onPointerMove}
+          onPointerUp={longPress.onPointerUp}
+          onPointerCancel={longPress.onPointerCancel}
           className="group text-left"
         >
           <div className="relative">
@@ -123,6 +146,16 @@ export function BookCard({
               coverPath={book.coverPath}
               size="grid"
             />
+            {selected && (
+              <span className="absolute left-2 top-2 z-20 flex h-6 w-6 items-center justify-center rounded-full bg-brand text-white">
+                <Check className="h-3.5 w-3.5" />
+              </span>
+            )}
+            {book.isRead && !selected && (
+              <span className="absolute left-2 top-2 z-20 rounded-full bg-black/70 px-1.5 py-0.5 text-[9px] font-semibold text-white">
+                Leído
+              </span>
+            )}
             {pct > 0 && (
               <span className="tabular-nums absolute bottom-2 right-2 rounded-full bg-black/75 px-2 py-0.5 text-[10px] font-semibold text-white">
                 {pct}%
@@ -179,20 +212,33 @@ export function BookCard({
       layout
       whileTap={{ scale: 0.99 }}
       transition={{ type: "spring", stiffness: 450, damping: 32 }}
-      className="card-tactile my-2.5 flex items-center gap-3.5 rounded-2xl p-3"
+      className={`card-tactile my-2.5 flex items-center gap-3.5 rounded-2xl p-3 ${
+        selected ? "ring-2 ring-[var(--brand)]" : ""
+      }`}
     >
       <button
         type="button"
-        onClick={() => onOpen(book.id)}
+        onClick={handleOpen}
+        onPointerDown={longPress.onPointerDown}
+        onPointerMove={longPress.onPointerMove}
+        onPointerUp={longPress.onPointerUp}
+        onPointerCancel={longPress.onPointerCancel}
         className="flex min-w-0 flex-1 items-stretch gap-3.5 text-left"
       >
-        <BookCover
-          title={book.title}
-          author={book.author}
-          format={book.format}
-          coverPath={book.coverPath}
-          size="md"
-        />
+        <div className="relative">
+          <BookCover
+            title={book.title}
+            author={book.author}
+            format={book.format}
+            coverPath={book.coverPath}
+            size="md"
+          />
+          {selected && (
+            <span className="absolute left-1.5 top-1.5 z-20 flex h-6 w-6 items-center justify-center rounded-full bg-brand text-white">
+              <Check className="h-3.5 w-3.5" />
+            </span>
+          )}
+        </div>
         <div className="flex min-w-0 flex-1 flex-col justify-between py-0.5">
           <div>
             <h3 className="line-clamp-2 text-[15px] font-semibold leading-snug text-fg">
@@ -200,6 +246,8 @@ export function BookCard({
             </h3>
             <p className="mt-0.5 truncate text-xs text-muted">
               {book.author || "Autor desconocido"}
+              {book.series ? ` · ${book.series}` : ""}
+              {book.isRead ? " · Leído" : ""}
             </p>
           </div>
 

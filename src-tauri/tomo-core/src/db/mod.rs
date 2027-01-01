@@ -2,6 +2,8 @@ pub mod annotations;
 pub mod books;
 pub mod catalogs;
 pub mod chapters;
+pub mod collections;
+pub mod dictionary;
 pub mod search;
 
 use crate::error::AppResult;
@@ -50,6 +52,13 @@ impl Database {
 
     fn migrate(&self) -> AppResult<()> {
         self.conn.execute_batch(SCHEMA_SQL)?;
+        ensure_column(&self.conn, "books", "series", "TEXT NOT NULL DEFAULT ''")?;
+        ensure_column(&self.conn, "books", "language", "TEXT NOT NULL DEFAULT ''")?;
+        ensure_column(&self.conn, "books", "book_note", "TEXT NOT NULL DEFAULT ''")?;
+        ensure_column(&self.conn, "books", "is_read", "INTEGER NOT NULL DEFAULT 0")?;
+        ensure_column(&self.conn, "books", "progress_before_read", "REAL")?;
+        ensure_column(&self.conn, "books", "chapter_before_read", "INTEGER")?;
+        ensure_column(&self.conn, "books", "offset_before_read", "INTEGER")?;
         Ok(())
     }
 
@@ -60,4 +69,24 @@ impl Database {
     pub fn conn_mut(&mut self) -> &mut Connection {
         &mut self.conn
     }
+}
+
+fn ensure_column(
+    conn: &Connection,
+    table: &str,
+    column: &str,
+    decl: &str,
+) -> AppResult<()> {
+    let mut stmt = conn.prepare(&format!("PRAGMA table_info({table})"))?;
+    let exists = stmt
+        .query_map([], |row| row.get::<_, String>(1))?
+        .filter_map(|r| r.ok())
+        .any(|name| name == column);
+    if !exists {
+        conn.execute(
+            &format!("ALTER TABLE {table} ADD COLUMN {column} {decl}"),
+            [],
+        )?;
+    }
+    Ok(())
 }

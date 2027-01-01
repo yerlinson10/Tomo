@@ -4,8 +4,8 @@ import type { Highlight } from "../types/annotation";
  * Strips any previously injected highlight `<mark data-highlight-id="...">`
  * wrappers, merging adjacent text nodes back so UTF-16 offsets stay canonical.
  */
-export function clearHighlightMarks(root: HTMLElement): void {
-  const marks = root.querySelectorAll("mark[data-highlight-id]");
+function unwrapMarks(root: HTMLElement, selector: string) {
+  const marks = root.querySelectorAll(selector);
   marks.forEach((mark) => {
     const parent = mark.parentNode;
     if (!parent) return;
@@ -15,6 +15,14 @@ export function clearHighlightMarks(root: HTMLElement): void {
     parent.removeChild(mark);
   });
   root.normalize();
+}
+
+export function clearHighlightMarks(root: HTMLElement): void {
+  unwrapMarks(root, "mark[data-highlight-id]");
+}
+
+export function clearTtsMarks(root: HTMLElement): void {
+  unwrapMarks(root, "mark[data-tts-paragraph], mark[data-tts-word]");
 }
 
 interface TextSegment {
@@ -105,4 +113,53 @@ export function applyHighlights(root: HTMLElement, highlights: Highlight[]): voi
       }
     }
   }
+}
+
+function wrapOffsetRange(
+  root: HTMLElement,
+  startOffset: number,
+  endOffset: number,
+  attrs: Record<string, string>
+) {
+  if (endOffset <= startOffset) return;
+  const segments = collectTextSegments(root);
+  const slices: Array<{ node: Text; localStart: number; localEnd: number }> = [];
+  for (const seg of segments) {
+    if (seg.end <= startOffset || seg.start >= endOffset) continue;
+    const localStart = Math.max(0, startOffset - seg.start);
+    const localEnd = Math.min(seg.node.data.length, endOffset - seg.start);
+    if (localEnd > localStart) slices.push({ node: seg.node, localStart, localEnd });
+  }
+  for (let i = slices.length - 1; i >= 0; i -= 1) {
+    const slice = slices[i];
+    const range = document.createRange();
+    range.setStart(slice.node, slice.localStart);
+    range.setEnd(slice.node, slice.localEnd);
+    const mark = document.createElement("mark");
+    for (const [key, value] of Object.entries(attrs)) mark.setAttribute(key, value);
+    try {
+      range.surroundContents(mark);
+    } catch {
+      // Ignore overlapping edge case
+    }
+  }
+}
+
+export function applyTtsMarks(
+  root: HTMLElement,
+  range: {
+    paragraphStart: number;
+    paragraphEnd: number;
+    wordStart: number;
+    wordEnd: number;
+  } | null
+) {
+  clearTtsMarks(root);
+  if (!range) return;
+  wrapOffsetRange(root, range.paragraphStart, range.paragraphEnd, {
+    "data-tts-paragraph": "1",
+  });
+  wrapOffsetRange(root, range.wordStart, range.wordEnd, {
+    "data-tts-word": "1",
+  });
 }

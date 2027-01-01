@@ -1,3 +1,4 @@
+pub mod dictionary;
 pub mod downloader;
 pub mod gutendex;
 pub mod opds;

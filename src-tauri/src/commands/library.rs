@@ -5,12 +5,16 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_fs::FsExt;
 use tomo_core::db::books::{
     delete_book as db_delete_book, get_book, list_books as db_list_books,
-    toggle_favorite as db_toggle_favorite,
+    set_book_cover_path, set_book_read as db_set_book_read, toggle_favorite as db_toggle_favorite,
+    update_book_metadata as db_update_book_metadata,
 };
 use tomo_core::db::chapters::get_toc;
+use tomo_core::db::collections as db_col;
 use tomo_core::error::{AppError, AppResult};
 use tomo_core::importer::{commit_parsed_book, parse_staged_file};
-use tomo_core::models::{BookDetail, BookFormat, BookSummary, DownloadProgressEvent};
+use tomo_core::models::{
+    BookDetail, BookFormat, BookMetadataPatch, BookSummary, Collection, DownloadProgressEvent,
+};
 use uuid::Uuid;
 
 fn infer_format(uri: &str, file_name: Option<&str>) -> AppResult<BookFormat> {
@@ -114,17 +118,189 @@ pub fn toggle_favorite(state: State<'_, AppState>, book_id: String) -> AppResult
 
 #[tauri::command]
 pub fn delete_book(state: State<'_, AppState>, book_id: String) -> AppResult<()> {
+    delete_book_files(&state, &book_id)
+}
+
+fn delete_book_files(state: &AppState, book_id: &str) -> AppResult<()> {
     let removed = {
         let mut db = state
             .db
             .lock()
             .map_err(|_| AppError::Parse("DB lock poisoned".into()))?;
-        db_delete_book(&mut db, &book_id)?
+        db_delete_book(&mut db, book_id)?
     };
     let _ = std::fs::remove_file(&removed.file_path);
-    let _ = std::fs::remove_dir_all(state.paths.book_assets_dir(&book_id));
-    let _ = std::fs::remove_dir_all(state.paths.book_pdf_cache_dir(&book_id));
+    let _ = std::fs::remove_dir_all(state.paths.book_assets_dir(book_id));
+    let _ = std::fs::remove_dir_all(state.paths.book_pdf_cache_dir(book_id));
     Ok(())
+}
+
+#[tauri::command]
+pub fn delete_books(state: State<'_, AppState>, book_ids: Vec<String>) -> AppResult<()> {
+    for book_id in book_ids {
+        delete_book_files(&state, &book_id)?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn update_book_metadata(
+    state: State<'_, AppState>,
+    book_id: String,
+    patch: BookMetadataPatch,
+) -> AppResult<BookSummary> {
+    let db = state
+        .db
+        .lock()
+        .map_err(|_| AppError::Parse("DB lock poisoned".into()))?;
+    db_update_book_metadata(&db, &book_id, &patch)
+}
+
+#[tauri::command]
+pub fn set_book_read(
+    state: State<'_, AppState>,
+    book_id: String,
+    is_read: bool,
+) -> AppResult<BookSummary> {
+    let db = state
+        .db
+        .lock()
+        .map_err(|_| AppError::Parse("DB lock poisoned".into()))?;
+    db_set_book_read(&db, &book_id, is_read)
+}
+
+#[tauri::command]
+pub fn set_books_read(
+    state: State<'_, AppState>,
+    book_ids: Vec<String>,
+    is_read: bool,
+) -> AppResult<()> {
+    let db = state
+        .db
+        .lock()
+        .map_err(|_| AppError::Parse("DB lock poisoned".into()))?;
+    for book_id in book_ids {
+        db_set_book_read(&db, &book_id, is_read)?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn update_book_cover(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    book_id: String,
+    uri: String,
+) -> AppResult<BookSummary> {
+    let assets = state.paths.book_assets_dir(&book_id);
+    std::fs::create_dir_all(&assets)?;
+    let ext = Path::new(uri.split('?').next().unwrap_or(&uri))
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("jpg")
+        .to_ascii_lowercase();
+    let safe_ext = match ext.as_str() {
+        "png" | "jpg" | "jpeg" | "webp" | "gif" => ext,
+        _ => "jpg".to_string(),
+    };
+    let dest = assets.join(format!("custom-cover.{safe_ext}"));
+    copy_uri_to_local(&app, &uri, &dest)?;
+    let dest_str = dest.to_string_lossy().to_string();
+    let db = state
+        .db
+        .lock()
+        .map_err(|_| AppError::Parse("DB lock poisoned".into()))?;
+    set_book_cover_path(&db, &book_id, Some(&dest_str))
+}
+
+#[tauri::command]
+pub fn list_collections(state: State<'_, AppState>) -> AppResult<Vec<Collection>> {
+    let db = state
+        .db
+        .lock()
+        .map_err(|_| AppError::Parse("DB lock poisoned".into()))?;
+    db_col::list_collections(&db)
+}
+
+#[tauri::command]
+pub fn create_collection(state: State<'_, AppState>, name: String) -> AppResult<Collection> {
+    let db = state
+        .db
+        .lock()
+        .map_err(|_| AppError::Parse("DB lock poisoned".into()))?;
+    db_col::create_collection(&db, &name)
+}
+
+#[tauri::command]
+pub fn rename_collection(
+    state: State<'_, AppState>,
+    collection_id: String,
+    name: String,
+) -> AppResult<Collection> {
+    let db = state
+        .db
+        .lock()
+        .map_err(|_| AppError::Parse("DB lock poisoned".into()))?;
+    db_col::rename_collection(&db, &collection_id, &name)
+}
+
+#[tauri::command]
+pub fn delete_collection(state: State<'_, AppState>, collection_id: String) -> AppResult<()> {
+    let db = state
+        .db
+        .lock()
+        .map_err(|_| AppError::Parse("DB lock poisoned".into()))?;
+    db_col::delete_collection(&db, &collection_id)
+}
+
+#[tauri::command]
+pub fn list_collection_books(
+    state: State<'_, AppState>,
+    collection_id: String,
+) -> AppResult<Vec<BookSummary>> {
+    let db = state
+        .db
+        .lock()
+        .map_err(|_| AppError::Parse("DB lock poisoned".into()))?;
+    db_col::list_collection_books(&db, &collection_id)
+}
+
+#[tauri::command]
+pub fn add_books_to_collection(
+    state: State<'_, AppState>,
+    collection_id: String,
+    book_ids: Vec<String>,
+) -> AppResult<()> {
+    let db = state
+        .db
+        .lock()
+        .map_err(|_| AppError::Parse("DB lock poisoned".into()))?;
+    db_col::add_books_to_collection(&db, &collection_id, &book_ids)
+}
+
+#[tauri::command]
+pub fn remove_books_from_collection(
+    state: State<'_, AppState>,
+    collection_id: String,
+    book_ids: Vec<String>,
+) -> AppResult<()> {
+    let db = state
+        .db
+        .lock()
+        .map_err(|_| AppError::Parse("DB lock poisoned".into()))?;
+    db_col::remove_books_from_collection(&db, &collection_id, &book_ids)
+}
+
+#[tauri::command]
+pub fn list_book_collection_ids(
+    state: State<'_, AppState>,
+    book_id: String,
+) -> AppResult<Vec<String>> {
+    let db = state
+        .db
+        .lock()
+        .map_err(|_| AppError::Parse("DB lock poisoned".into()))?;
+    db_col::list_book_collection_ids(&db, &book_id)
 }
 
 /// Async non-blocking import (awaits completion on a worker thread without

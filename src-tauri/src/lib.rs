@@ -16,6 +16,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let app_data_dir = app
                 .path()
@@ -42,6 +43,24 @@ pub fn run() {
             commands::library::start_import_book,
             commands::library::toggle_favorite,
             commands::library::delete_book,
+            commands::library::delete_books,
+            commands::library::update_book_metadata,
+            commands::library::set_book_read,
+            commands::library::set_books_read,
+            commands::library::update_book_cover,
+            commands::library::list_collections,
+            commands::library::create_collection,
+            commands::library::rename_collection,
+            commands::library::delete_collection,
+            commands::library::list_collection_books,
+            commands::library::add_books_to_collection,
+            commands::library::remove_books_from_collection,
+            commands::library::list_book_collection_ids,
+            commands::dictionary::list_dictionary_packs,
+            commands::dictionary::lookup_dictionary,
+            commands::dictionary::download_dictionary_pack,
+            commands::dictionary::delete_dictionary_pack,
+            commands::system::open_external_url,
             commands::reader::get_chapter,
             commands::reader::update_reading_progress,
             commands::reader::render_pdf_page,

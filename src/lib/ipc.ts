@@ -3,8 +3,12 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   BookDetail,
   BookFormat,
+  BookMetadataPatch,
   BookSummary,
   ChapterContent,
+  Collection,
+  DictionaryEntry,
+  DictionaryPackStatus,
   SearchHit,
 } from "../types/book";
 import type { BookAnnotations, Bookmark, Highlight } from "../types/annotation";
@@ -54,6 +58,41 @@ export const api = {
   toggleFavorite: (bookId: string) =>
     invoke<boolean>("toggle_favorite", { bookId }),
   deleteBook: (bookId: string) => invoke<void>("delete_book", { bookId }),
+  deleteBooks: (bookIds: string[]) => invoke<void>("delete_books", { bookIds }),
+  updateBookMetadata: (bookId: string, patch: BookMetadataPatch) =>
+    invoke<BookSummary>("update_book_metadata", { bookId, patch }),
+  setBookRead: (bookId: string, isRead: boolean) =>
+    invoke<BookSummary>("set_book_read", { bookId, isRead }),
+  setBooksRead: (bookIds: string[], isRead: boolean) =>
+    invoke<void>("set_books_read", { bookIds, isRead }),
+  updateBookCover: (bookId: string, uri: string) =>
+    invoke<BookSummary>("update_book_cover", { bookId, uri }),
+  listCollections: () => invoke<Collection[]>("list_collections"),
+  createCollection: (name: string) =>
+    invoke<Collection>("create_collection", { name }),
+  renameCollection: (collectionId: string, name: string) =>
+    invoke<Collection>("rename_collection", { collectionId, name }),
+  deleteCollection: (collectionId: string) =>
+    invoke<void>("delete_collection", { collectionId }),
+  listCollectionBooks: (collectionId: string) =>
+    invoke<BookSummary[]>("list_collection_books", { collectionId }),
+  addBooksToCollection: (collectionId: string, bookIds: string[]) =>
+    invoke<void>("add_books_to_collection", { collectionId, bookIds }),
+  removeBooksFromCollection: (collectionId: string, bookIds: string[]) =>
+    invoke<void>("remove_books_from_collection", { collectionId, bookIds }),
+  listBookCollectionIds: (bookId: string) =>
+    invoke<string[]>("list_book_collection_ids", { bookId }),
+  listDictionaryPacks: () => invoke<DictionaryPackStatus[]>("list_dictionary_packs"),
+  lookupDictionary: (word: string, language?: string | null) =>
+    invoke<DictionaryEntry | null>("lookup_dictionary", {
+      word,
+      language: language ?? null,
+    }),
+  downloadDictionaryPack: (packId: string) =>
+    invoke<DictionaryPackStatus>("download_dictionary_pack", { packId }),
+  deleteDictionaryPack: (packId: string) =>
+    invoke<void>("delete_dictionary_pack", { packId }),
+  openExternalUrl: (url: string) => invoke<void>("open_external_url", { url }),
 
   // Reader
   getChapter: (bookId: string, chapterIndex: number) =>

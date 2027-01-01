@@ -2,11 +2,13 @@ import { open } from "@tauri-apps/plugin-dialog";
 import {
   ArrowRight,
   BookMarked,
-  Flame,
+  Check,
+  FolderPlus,
   Heart,
   LayoutGrid,
   List,
   Moon,
+  Pencil,
   Plus,
   Search,
   Sun,
@@ -14,8 +16,11 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { AppMenuButton } from "../components/layout/AppMenu";
 import { BottomSheet } from "../components/layout/BottomSheet";
 import { BookCover } from "../components/library/BookCard";
+import { BookEditSheet } from "../components/library/BookEditSheet";
+import { CollectionSheet } from "../components/library/CollectionSheet";
 import { DownloadBanner } from "../components/library/DownloadBanner";
 import { LibraryGrid } from "../components/library/LibraryGrid";
 import { GoalRing } from "../components/progress/GoalRing";
@@ -23,11 +28,11 @@ import { useLibrary } from "../hooks/useLibrary";
 import type { useReadingStats } from "../hooks/useReadingStats";
 import { api } from "../lib/ipc";
 import { SnippetText } from "../lib/snippet";
-import type { BookSummary, SearchHit } from "../types/book";
+import type { BookSummary, Collection, SearchHit } from "../types/book";
 import type { DownloadProgressEvent } from "../types/catalog";
 import type { ReaderTheme } from "../types/settings";
 
-type LibraryFilter = "all" | "favorites" | "epub" | "pdf";
+type LibraryFilter = "all" | "favorites" | "read" | "epub" | "pdf";
 type StatsSummary = ReturnType<typeof useReadingStats>["summary"];
 
 interface LibraryPageProps {
@@ -44,13 +49,7 @@ interface LibraryPageProps {
   onGoExplore: () => void;
   onGoProgress: () => void;
   onBooksLoaded?: (books: BookSummary[]) => void;
-}
-
-function getGreeting(): string {
-  const h = new Date().getHours();
-  if (h < 12) return "Buenos días";
-  if (h < 19) return "Buenas tardes";
-  return "Buenas noches";
+  onOpenMenu: () => void;
 }
 
 export function LibraryPage({
@@ -64,6 +63,7 @@ export function LibraryPage({
   onGoExplore,
   onGoProgress,
   onBooksLoaded,
+  onOpenMenu,
 }: LibraryPageProps) {
   const [filter, setFilter] = useState<LibraryFilter>("all");
   const [layout, setLayout] = useState<"list" | "grid">("list");
@@ -72,10 +72,39 @@ export function LibraryPage({
   const [searchHits, setSearchHits] = useState<SearchHit[]>([]);
   const [searching, setSearching] = useState(false);
   const [menuBook, setMenuBook] = useState<BookSummary | null>(null);
+  const [editBook, setEditBook] = useState<BookSummary | null>(null);
+  const [collections, setCollections] = useState<Collection[]>([]);
+  const [collectionId, setCollectionId] = useState<string | null>(null);
+  const [collectionBooks, setCollectionBooks] = useState<BookSummary[] | null>(null);
+  const [collectionSheet, setCollectionSheet] = useState<"manage" | "assign" | null>(null);
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const searchSeqRef = useRef(0);
 
   const { books, loading, error, refresh, toggleFavorite, deleteBook } =
     useLibrary(false);
+
+  const loadCollections = async () => {
+    try {
+      setCollections(await api.listCollections());
+    } catch {
+      setCollections([]);
+    }
+  };
+
+  useEffect(() => {
+    void loadCollections();
+  }, [refreshToken]);
+
+  useEffect(() => {
+    if (!collectionId) {
+      setCollectionBooks(null);
+      return;
+    }
+    void api.listCollectionBooks(collectionId).then(setCollectionBooks).catch(() => {
+      setCollectionBooks([]);
+    });
+  }, [collectionId, books]);
 
   useEffect(() => {
     if (refreshToken > 0) void refresh();
@@ -111,19 +140,36 @@ export function LibraryPage({
     return () => window.clearTimeout(timer);
   }, [searchQuery]);
 
+  const sourceBooks = collectionBooks ?? books;
+
   const filteredBooks = useMemo(() => {
-    return books.filter((b) => {
+    return sourceBooks.filter((b) => {
       if (filter === "favorites") return b.isFavorite;
+      if (filter === "read") return b.isRead;
       if (filter === "epub") return b.format === "epub";
       if (filter === "pdf") return b.format === "pdf";
       return true;
     });
-  }, [books, filter]);
+  }, [sourceBooks, filter]);
 
   const continueBook = useMemo(() => {
-    if (filter !== "all" || searchQuery.trim()) return null;
-    return books.find((b) => b.lastReadAt !== null) ?? books[0] ?? null;
-  }, [books, filter, searchQuery]);
+    if (filter !== "all" || collectionId || searchQuery.trim() || selectionMode) return null;
+    return books.find((b) => b.lastReadAt !== null && !b.isRead) ?? books[0] ?? null;
+  }, [books, filter, searchQuery, collectionId, selectionMode]);
+
+  const toggleSelected = (bookId: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(bookId)) next.delete(bookId);
+      else next.add(bookId);
+      return next;
+    });
+  };
+
+  const exitSelection = () => {
+    setSelectionMode(false);
+    setSelectedIds(new Set());
+  };
 
   // Launches import in background so the UI never freezes on large PDFs/EPUBs
   const handleImport = async () => {
@@ -148,59 +194,50 @@ export function LibraryPage({
 
   return (
     <div className="animate-view-enter flex h-full flex-col bg-app text-fg">
-      <header className="safe-top border-b border-line bg-app/95 px-4 pb-3 pt-4 backdrop-blur-sm">
+      <header className="safe-top border-b border-line bg-app/95 px-4 pb-3 pt-3 backdrop-blur-sm">
         <div className="mx-auto flex max-w-2xl items-center justify-between gap-2">
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-brand">
-              {getGreeting()}
-            </p>
-            <h1 className="text-2xl font-bold tracking-tight text-fg">Tomo</h1>
+          <div className="flex min-w-0 items-center gap-1">
+            <AppMenuButton onOpen={onOpenMenu} />
+            <h1 className="text-[28px] font-bold tracking-tight text-fg">
+              Biblioteca
+            </h1>
           </div>
 
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={onGoProgress}
-              className="bg-streak-soft flex h-9 items-center gap-1 rounded-full px-2.5 text-xs font-bold transition-transform active:scale-95"
-              aria-label="Ver racha de lectura"
-            >
-              <Flame className="h-3.5 w-3.5" />
-              <span className="tabular-nums">{statsSummary.streak}</span>
-            </button>
+          <div className="flex items-center">
             <button
               type="button"
               onClick={onCycleTheme}
-              className="btn-soft flex h-9 w-9 items-center justify-center rounded-full"
+              className="btn-icon flex h-11 w-11 items-center justify-center rounded-full text-muted active:scale-95"
               aria-label="Cambiar tema (Papel, Sepia, OLED)"
               title={`Tema: ${theme === "light" ? "Papel" : theme === "sepia" ? "Sepia" : "OLED"}`}
             >
               {theme === "oled" ? (
-                <Moon className="h-4 w-4 text-brand" />
+                <Moon className="h-5 w-5" />
               ) : theme === "sepia" ? (
-                <BookMarked className="h-4 w-4 text-brand" />
+                <BookMarked className="h-5 w-5" />
               ) : (
-                <Sun className="h-4 w-4 text-brand" />
+                <Sun className="h-5 w-5" />
               )}
             </button>
             <button
               type="button"
               onClick={() => setLayout((l) => (l === "list" ? "grid" : "list"))}
-              className="btn-soft flex h-9 w-9 items-center justify-center rounded-full"
+              className="btn-icon flex h-11 w-11 items-center justify-center rounded-full text-muted active:scale-95"
               aria-label="Cambiar vista"
             >
               {layout === "list" ? (
-                <LayoutGrid className="h-4 w-4" />
+                <LayoutGrid className="h-5 w-5" />
               ) : (
-                <List className="h-4 w-4" />
+                <List className="h-5 w-5" />
               )}
             </button>
             <button
               type="button"
               onClick={() => void handleImport()}
-              className="btn-primary flex h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold"
+              className="btn-icon flex h-11 w-11 items-center justify-center rounded-full text-brand active:scale-95"
+              aria-label="Importar libro"
             >
-              <Plus className="h-4 w-4" />
-              <span>Importar</span>
+              <Plus className="h-6 w-6" strokeWidth={2.2} />
             </button>
           </div>
         </div>
@@ -234,6 +271,7 @@ export function LibraryPage({
               [
                 ["all", "Todos"],
                 ["favorites", "Favoritos"],
+                ["read", "Leídos"],
                 ["epub", "EPUB"],
                 ["pdf", "PDF"],
               ] as const
@@ -251,11 +289,35 @@ export function LibraryPage({
                 {label}
               </button>
             ))}
+            <button
+              type="button"
+              onClick={() => setCollectionSheet("manage")}
+              className="btn-soft flex shrink-0 items-center gap-1 rounded-full px-3 py-1 text-xs font-medium"
+            >
+              <FolderPlus className="h-3.5 w-3.5" />
+              Colecciones
+            </button>
+            {collections.map((collection) => (
+              <button
+                key={collection.id}
+                type="button"
+                onClick={() =>
+                  setCollectionId((cur) => (cur === collection.id ? null : collection.id))
+                }
+                className={`shrink-0 rounded-full border px-3.5 py-1 text-xs font-medium ${
+                  collectionId === collection.id
+                    ? "border-transparent bg-accent"
+                    : "border-line bg-surface text-muted"
+                }`}
+              >
+                {collection.name}
+              </button>
+            ))}
           </div>
         )}
       </header>
 
-      <main className="flex-1 overflow-y-auto px-4 pb-24">
+      <main className={`flex-1 overflow-y-auto px-4 ${selectionMode ? "pb-44" : "pb-24"}`}>
         <div className="mx-auto max-w-2xl">
           <DownloadBanner
             downloads={downloads}
@@ -382,9 +444,16 @@ export function LibraryPage({
               <LibraryGrid
                 books={filteredBooks}
                 layout={layout}
+                selectionMode={selectionMode}
+                selectedIds={selectedIds}
                 onOpen={(id) => onOpenBook(id)}
                 onToggleFavorite={(id) => void toggleFavorite(id)}
                 onRequestDelete={(book) => setMenuBook(book)}
+                onLongPress={(book) => {
+                  setSelectionMode(true);
+                  setSelectedIds(new Set([book.id]));
+                }}
+                onToggleSelect={toggleSelected}
                 onImport={() => void handleImport()}
                 onGoExplore={onGoExplore}
               />
@@ -414,7 +483,13 @@ export function LibraryPage({
                 </h3>
                 <p className="truncate text-xs text-muted">
                   {menuBook.author || "Autor desconocido"}
+                  {menuBook.series ? ` · ${menuBook.series}` : ""}
                 </p>
+                {menuBook.bookNote && (
+                  <p className="line-clamp-3 pt-1 text-xs leading-relaxed text-muted">
+                    {menuBook.bookNote}
+                  </p>
+                )}
                 <p className="tabular-nums pt-1 text-[11px] uppercase tracking-wide text-muted">
                   {menuBook.format} · {menuBook.totalChapters} cap. ·{" "}
                   {Math.round(menuBook.progress * 100)}% leído
@@ -436,6 +511,40 @@ export function LibraryPage({
             </button>
 
             <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setEditBook(menuBook);
+                  setMenuBook(null);
+                }}
+                className="btn-soft flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-left text-sm font-medium"
+              >
+                <Pencil className="h-4 w-4" />
+                <span>Editar ficha</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  void api.setBookRead(menuBook.id, !menuBook.isRead).then(() => refresh());
+                  setMenuBook(null);
+                }}
+                className="btn-soft flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-left text-sm font-medium"
+              >
+                <Check className="h-4 w-4" />
+                <span>{menuBook.isRead ? "Marcar como no leído" : "Marcar como leído"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedIds(new Set([menuBook.id]));
+                  setCollectionSheet("assign");
+                  setMenuBook(null);
+                }}
+                className="btn-soft flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-left text-sm font-medium"
+              >
+                <FolderPlus className="h-4 w-4" />
+                <span>Añadir a colección</span>
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -471,6 +580,109 @@ export function LibraryPage({
           </div>
         )}
       </BottomSheet>
+
+      <BookEditSheet
+        book={editBook}
+        onClose={() => setEditBook(null)}
+        onSave={async (patch) => {
+          if (!editBook) return;
+          await api.updateBookMetadata(editBook.id, patch);
+          await refresh();
+        }}
+        onChangeCover={async () => {
+          if (!editBook) return;
+          const selected = await open({
+            multiple: false,
+            filters: [{ name: "Imagen", extensions: ["png", "jpg", "jpeg", "webp"] }],
+          });
+          if (!selected || typeof selected !== "string") return;
+          const updated = await api.updateBookCover(editBook.id, selected);
+          setEditBook(updated);
+          await refresh();
+        }}
+      />
+
+      <CollectionSheet
+        open={collectionSheet !== null}
+        collections={collections}
+        onClose={() => setCollectionSheet(null)}
+        onCreate={async (name) => {
+          await api.createCollection(name);
+          await loadCollections();
+        }}
+        onPick={(collection) => {
+          if (collectionSheet === "assign") {
+            void api
+              .addBooksToCollection(collection.id, Array.from(selectedIds))
+              .then(() => loadCollections())
+              .then(() => {
+                setCollectionSheet(null);
+                exitSelection();
+              });
+            return;
+          }
+          setCollectionId(collection.id);
+          setCollectionSheet(null);
+        }}
+      />
+
+      {selectionMode && (
+        <div className="fixed bottom-16 left-0 right-0 z-30 px-3 pb-2">
+          <div className="mx-auto max-w-2xl rounded-[24px] border border-line bg-elevated/95 p-3 shadow-[var(--card-shadow)] backdrop-blur-md">
+            <div className="mb-2 flex items-center justify-between gap-2 px-1">
+              <button
+                type="button"
+                onClick={exitSelection}
+                className="btn-soft rounded-full px-3 py-1.5 text-xs font-semibold"
+              >
+                Cancelar
+              </button>
+              <p className="text-xs font-semibold text-fg">
+                {selectedIds.size} seleccionado{selectedIds.size === 1 ? "" : "s"}
+              </p>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                disabled={selectedIds.size === 0}
+                onClick={() => setCollectionSheet("assign")}
+                className="btn-soft flex flex-col items-center gap-1 rounded-2xl py-2.5 text-[11px] font-semibold disabled:opacity-50"
+              >
+                <FolderPlus className="h-4 w-4 text-brand" />
+                Colección
+              </button>
+              <button
+                type="button"
+                disabled={selectedIds.size === 0}
+                onClick={() => {
+                  void api.setBooksRead(Array.from(selectedIds), true).then(() => {
+                    void refresh();
+                    exitSelection();
+                  });
+                }}
+                className="btn-soft flex flex-col items-center gap-1 rounded-2xl py-2.5 text-[11px] font-semibold disabled:opacity-50"
+              >
+                <Check className="h-4 w-4 text-brand" />
+                Leído
+              </button>
+              <button
+                type="button"
+                disabled={selectedIds.size === 0}
+                onClick={() => {
+                  void api.deleteBooks(Array.from(selectedIds)).then(() => {
+                    void refresh();
+                    exitSelection();
+                  });
+                }}
+                className="flex flex-col items-center gap-1 rounded-2xl border border-[var(--danger)] py-2.5 text-[11px] font-semibold text-[var(--danger)] disabled:opacity-50"
+              >
+                <Trash2 className="h-4 w-4" />
+                Eliminar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,7 +1,9 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { AppMenu } from "./components/layout/AppMenu";
 import { BottomNav, type AppTab } from "./components/layout/BottomNav";
 import { useDownloads } from "./hooks/useDownloads";
+import { useAppSettings } from "./hooks/useAppSettings";
 import { useReaderSettings } from "./hooks/useReaderSettings";
 import { useReadingStats } from "./hooks/useReadingStats";
 import { dispatchBackPress } from "./lib/backNavigation";
@@ -10,6 +12,7 @@ import { ExplorePage } from "./pages/ExplorePage";
 import { LibraryPage } from "./pages/LibraryPage";
 import { ProgressPage } from "./pages/ProgressPage";
 import { ReaderPage } from "./pages/ReaderPage";
+import { SettingsPage } from "./pages/SettingsPage";
 import type { BookSummary } from "./types/book";
 
 declare global {
@@ -28,8 +31,10 @@ export default function App() {
   } | null>(null);
   const [libraryRefreshToken, setLibraryRefreshToken] = useState(0);
   const [knownBooks, setKnownBooks] = useState<BookSummary[]>([]);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const { settings, updateSettings } = useReaderSettings();
+  const { settings: appSettings, updateSettings: updateAppSettings } = useAppSettings();
   const { summary, recordReadingActivity, setDailyGoalMinutes } = useReadingStats();
 
   const handleBookReady = useCallback(() => {
@@ -115,7 +120,7 @@ export default function App() {
   }, [settings.theme, updateSettings]);
 
   const finishedBooksCount = useMemo(
-    () => knownBooks.filter((b) => b.progress >= 0.96).length,
+    () => knownBooks.filter((b) => b.isRead || b.progress >= 0.96).length,
     [knownBooks]
   );
 
@@ -147,11 +152,13 @@ export default function App() {
           onGoExplore={() => setActiveTab("explore")}
           onGoProgress={() => setActiveTab("progress")}
           onBooksLoaded={setKnownBooks}
+          onOpenMenu={() => setMenuOpen(true)}
         />
       </div>
 
       <div className={activeTab === "explore" ? "h-full" : "hidden"}>
         <ExplorePage
+          onOpenMenu={() => setMenuOpen(true)}
           downloads={downloads}
           onDownload={(book) => {
             void startDownload(
@@ -171,6 +178,7 @@ export default function App() {
 
       <div className={activeTab === "progress" ? "h-full" : "hidden"}>
         <ProgressPage
+          onOpenMenu={() => setMenuOpen(true)}
           summary={summary}
           booksCount={knownBooks.length}
           finishedBooksCount={finishedBooksCount}
@@ -179,9 +187,28 @@ export default function App() {
         />
       </div>
 
+      <div className={activeTab === "settings" ? "h-full" : "hidden"}>
+        <SettingsPage
+          onOpenMenu={() => setMenuOpen(true)}
+          theme={settings.theme}
+          readerSettings={settings}
+          appSettings={appSettings}
+          onUpdateReader={updateSettings}
+          onUpdateApp={updateAppSettings}
+        />
+      </div>
+
       <BottomNav
         activeTab={activeTab}
         streak={summary.streak}
+        onSelect={setActiveTab}
+      />
+
+      <AppMenu
+        open={menuOpen}
+        activeTab={activeTab}
+        streak={summary.streak}
+        onClose={() => setMenuOpen(false)}
         onSelect={setActiveTab}
       />
 
@@ -200,7 +227,9 @@ export default function App() {
               bookId={openBookId}
               initialJump={initialJump}
               settings={settings}
+              appSettings={appSettings}
               onUpdateSettings={updateSettings}
+              onUpdateAppSettings={updateAppSettings}
               onReadingActivity={recordReadingActivity}
               onClose={() => {
                 setOpenBookId(null);
