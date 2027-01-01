@@ -5,6 +5,7 @@ import { BookCover } from "../library/BookCard";
 interface RemoteBookRowProps {
   book: RemoteBook;
   downloadStage?: DownloadStage;
+  onSelect: (book: RemoteBook) => void;
   onDownload: (book: RemoteBook) => void;
 }
 
@@ -17,6 +18,7 @@ function sourceLabel(sourceId: string): string {
 export function RemoteBookRow({
   book,
   downloadStage,
+  onSelect,
   onDownload,
 }: RemoteBookRowProps) {
   const isBusy =
@@ -25,35 +27,51 @@ export function RemoteBookRow({
 
   return (
     <div className="flex items-center gap-3.5 border-b border-line py-3.5">
-      <BookCover
-        title={book.title}
-        author={book.author}
-        format={book.format}
-        coverPath={book.coverUrl}
-        size="sm"
-      />
-      <div className="min-w-0 flex-1">
-        <p className="line-clamp-2 text-sm font-semibold leading-snug text-fg">
-          {book.title}
-        </p>
-        <p className="mt-0.5 truncate text-xs text-muted">
-          {book.author || "Autor desconocido"}
-        </p>
-        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-          <span className="rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] font-medium text-fg">
-            {sourceLabel(book.sourceId)}
-          </span>
-          <span className="text-[10px] font-medium uppercase tracking-wide text-muted">
-            {book.format}
-            {book.language ? ` · ${book.language}` : ""}
-          </span>
+      <button
+        type="button"
+        onClick={() => onSelect(book)}
+        className="flex min-w-0 flex-1 items-center gap-3.5 text-left transition-opacity active:opacity-75"
+      >
+        <BookCover
+          title={book.title}
+          author={book.author}
+          format={book.format}
+          coverPath={book.coverUrl}
+          size="md"
+        />
+        <div className="min-w-0 flex-1">
+          <p className="font-editorial line-clamp-2 text-[15px] font-semibold leading-snug text-fg">
+            {book.title}
+          </p>
+          <p className="mt-0.5 truncate text-xs text-muted">
+            {book.author || "Autor desconocido"}
+          </p>
+          {book.description && (
+            <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-muted">
+              {book.description}
+            </p>
+          )}
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+            <span className="rounded-full border border-line bg-surface px-2 py-0.5 text-[10px] font-medium text-fg">
+              {sourceLabel(book.sourceId)}
+            </span>
+            <span className="text-[10px] font-medium uppercase tracking-wide text-muted">
+              {book.format}
+              {book.language ? ` · ${book.language.toUpperCase()}` : ""}
+              {book.publishYear ? ` · ${book.publishYear}` : ""}
+            </span>
+          </div>
         </div>
-      </div>
+      </button>
+
       <button
         type="button"
         disabled={isBusy}
-        onClick={() => onDownload(book)}
-        className={`flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors disabled:opacity-60 ${
+        onClick={(e) => {
+          e.stopPropagation();
+          onDownload(book);
+        }}
+        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-transform active:scale-95 disabled:opacity-60 ${
           isReady
             ? "border-transparent bg-accent"
             : "border-line bg-surface text-fg"
@@ -63,15 +81,9 @@ export function RemoteBookRow({
         {isBusy ? (
           <Loader2 className="h-4 w-4 animate-spin" />
         ) : isReady ? (
-          <>
-            <Check className="h-3.5 w-3.5" />
-            <span>Listo</span>
-          </>
+          <Check className="h-4 w-4" />
         ) : (
-          <>
-            <Download className="h-3.5 w-3.5" />
-            <span>Bajar</span>
-          </>
+          <Download className="h-4 w-4" />
         )}
       </button>
     </div>

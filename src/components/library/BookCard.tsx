@@ -48,6 +48,11 @@ export function BookCover({
       className={`relative shrink-0 overflow-hidden rounded-md border border-line ${sizeClass}`}
       style={coverUrl ? undefined : { backgroundColor: tone.bg, color: tone.fg }}
     >
+      {/* Subtle book spine crease on the left edge */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-y-0 left-0 z-10 w-1.5 border-r border-black/15 bg-gradient-to-r from-black/15 to-transparent"
+      />
       {coverUrl ? (
         <img
           src={coverUrl}
@@ -116,7 +121,7 @@ export function BookCard({
               </span>
             )}
           </div>
-          <h3 className="mt-2 line-clamp-2 text-xs font-semibold leading-snug text-fg">
+          <h3 className="font-editorial mt-2 line-clamp-2 text-[13px] font-semibold leading-snug text-fg">
             {book.title}
           </h3>
           <p className="mt-0.5 truncate text-[11px] text-muted">
@@ -173,7 +178,7 @@ export function BookCard({
         />
         <div className="flex min-w-0 flex-1 flex-col justify-between py-0.5">
           <div>
-            <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-fg">
+            <h3 className="font-editorial line-clamp-2 text-[15px] font-semibold leading-snug text-fg">
               {book.title}
             </h3>
             <p className="mt-0.5 truncate text-xs text-muted">

@@ -227,6 +227,10 @@ pub fn parse_opds_1_atom(xml: &str, base_url: &str) -> AppResult<OpdsFeedResult>
                                 download_url: dl,
                                 format: fmt,
                                 language: None,
+                                description: None,
+                                subjects: Vec::new(),
+                                download_count: None,
+                                publish_year: None,
                             });
                         } else if let Some(nav_url) = e_nav.take() {
                             nav_links.push(OpdsNavLink {
@@ -335,6 +339,10 @@ pub fn parse_opds_2_json(json_str: &str, base_url: &str) -> AppResult<OpdsFeedRe
                     download_url,
                     format,
                     language: None,
+                    description: None,
+                    subjects: Vec::new(),
+                    download_count: None,
+                    publish_year: None,
                 });
             }
         }

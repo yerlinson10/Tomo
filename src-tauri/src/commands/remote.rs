@@ -16,24 +16,30 @@ pub struct ExternalFilePayload {
 }
 
 #[tauri::command]
-pub async fn search_gutendex(query: String, page: Option<u32>) -> AppResult<GutendexSearchResult> {
-    gutendex::search_gutendex(&query, page.unwrap_or(1)).await
+pub async fn search_gutendex(
+    query: String,
+    page: Option<u32>,
+    language: Option<String>,
+) -> AppResult<GutendexSearchResult> {
+    gutendex::search_gutendex(&query, page.unwrap_or(1), language.as_deref()).await
 }
 
 #[tauri::command]
 pub async fn search_openlibrary(
     query: String,
     page: Option<u32>,
+    language: Option<String>,
 ) -> AppResult<GutendexSearchResult> {
-    openlibrary::search_openlibrary(&query, page.unwrap_or(1)).await
+    openlibrary::search_openlibrary(&query, page.unwrap_or(1), language.as_deref()).await
 }
 
 #[tauri::command]
 pub async fn search_remote_books(
     query: String,
     page: Option<u32>,
+    language: Option<String>,
 ) -> AppResult<GutendexSearchResult> {
-    core_search_unified(&query, page.unwrap_or(1)).await
+    core_search_unified(&query, page.unwrap_or(1), language.as_deref()).await
 }
 
 #[tauri::command]

@@ -27,6 +27,33 @@
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
   }
+
+  /* Prevent native browser clear X from duplicating our custom clear button */
+  input[type="search"]::-webkit-search-decoration,
+  input[type="search"]::-webkit-search-cancel-button,
+  input[type="search"]::-webkit-search-results-button,
+  input[type="search"]::-webkit-search-results-decoration {
+    -webkit-appearance: none;
+    appearance: none;
+    display: none;
+  }
+}
+
+.font-editorial {
+  font-family: Georgia, "Iowan Old Style", "Palatino Linotype", "Book Antiqua", serif;
+}
+
+@keyframes loading-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+
+.animate-loading-bar {
+  animation: loading-slide 1.1s ease-in-out infinite;
 }
 
 .safe-top {

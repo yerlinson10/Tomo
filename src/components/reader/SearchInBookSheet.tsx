@@ -44,7 +44,9 @@ export function SearchInBookSheet({
       <div className="mb-3 flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2">
         <Search className="h-4 w-4 text-muted" />
         <input
-          type="search"
+          type="text"
+          inputMode="search"
+          enterKeyHint="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Buscar palabra o frase…"

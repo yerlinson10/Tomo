@@ -5,13 +5,35 @@ pub mod openlibrary;
 
 use crate::error::AppResult;
 use crate::models::{GutendexSearchResult, RemoteBook};
+use std::sync::OnceLock;
+use std::time::Duration;
 
-/// Searches Project Gutenberg (Gutendex) and Open Library in parallel and
-/// interleaves results so the user gets instant multi-source discovery with zero setup.
-pub async fn search_unified(query: &str, page: u32) -> AppResult<GutendexSearchResult> {
+/// Shared HTTP client with connection pooling / TLS session reuse so searches
+/// avoid paying a fresh TLS handshake on every query.
+pub fn shared_http_client() -> &'static reqwest::Client {
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            .user_agent("TomoReader/0.2")
+            .connect_timeout(Duration::from_secs(5))
+            .timeout(Duration::from_secs(12))
+            .pool_idle_timeout(Duration::from_secs(60))
+            .redirect(reqwest::redirect::Policy::limited(6))
+            .build()
+            .expect("failed to build shared HTTP client")
+    })
+}
+
+/// Searches Project Gutenberg (Gutendex) and Open Library in parallel with optional
+/// ISO-639-1 language filter (`"es"`, `"en"`, `"fr"`, `"pt"`, etc.) and interleaves results.
+pub async fn search_unified(
+    query: &str,
+    page: u32,
+    language: Option<&str>,
+) -> AppResult<GutendexSearchResult> {
     let (g_res, ol_res) = tokio::join!(
-        gutendex::search_gutendex(query, page),
-        openlibrary::search_openlibrary(query, page)
+        gutendex::search_gutendex(query, page, language),
+        openlibrary::search_openlibrary(query, page, language)
     );
 
     let mut combined: Vec<RemoteBook> = Vec::new();

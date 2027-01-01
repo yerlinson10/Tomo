@@ -141,6 +141,14 @@ pub struct RemoteBook {
     pub download_url: String,
     pub format: BookFormat,
     pub language: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub subjects: Vec<String>,
+    #[serde(default)]
+    pub download_count: Option<u64>,
+    #[serde(default)]
+    pub publish_year: Option<i32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

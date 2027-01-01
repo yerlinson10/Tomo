@@ -114,9 +114,9 @@ export function LibraryPage({
       <header className="safe-top border-b border-line px-4 pb-3 pt-4">
         <div className="mx-auto flex max-w-2xl items-center justify-between gap-2">
           <div>
-            <h1 className="text-xl font-bold tracking-tight">Tomo</h1>
+            <h1 className="font-editorial text-2xl font-bold tracking-tight">Tomo</h1>
             <p className="text-[11px] text-muted">
-              {books.length} {books.length === 1 ? "libro" : "libros"} offline
+              {books.length} {books.length === 1 ? "libro" : "libros"} en tu estantería
             </p>
           </div>
           <div className="flex items-center gap-1.5">
@@ -144,20 +144,22 @@ export function LibraryPage({
           </div>
         </div>
 
-        <div className="mx-auto mt-3 flex max-w-2xl items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2">
+        <div className="mx-auto mt-3 flex max-w-2xl items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 focus-within:border-[var(--fg)]">
           <Search className="h-4 w-4 shrink-0 text-muted" />
           <input
-            type="search"
+            type="text"
+            inputMode="search"
+            enterKeyHint="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Buscar texto en tus libros (FTS5)…"
-            className="w-full bg-transparent text-xs text-fg outline-none placeholder:text-muted"
+            className="w-full bg-transparent text-sm text-fg outline-none placeholder:text-muted"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => setSearchQuery("")}
-              className="text-muted hover:text-fg"
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted hover:bg-app hover:text-fg"
               aria-label="Limpiar búsqueda"
             >
               <X className="h-3.5 w-3.5" />
@@ -265,7 +267,7 @@ export function LibraryPage({
                     />
                     <div className="flex min-w-0 flex-1 flex-col justify-between py-0.5">
                       <div>
-                        <h2 className="line-clamp-2 text-base font-bold leading-snug text-fg">
+                        <h2 className="font-editorial line-clamp-2 text-lg font-bold leading-snug text-fg">
                           {continueBook.title}
                         </h2>
                         <p className="mt-0.5 truncate text-xs text-muted">
@@ -318,37 +320,74 @@ export function LibraryPage({
       <BottomSheet
         open={menuBook !== null}
         onClose={() => setMenuBook(null)}
-        title={menuBook?.title}
+        title="Detalles del libro"
       >
         {menuBook && (
-          <div className="space-y-2 pb-2">
-            <button
-              type="button"
-              onClick={() => {
-                void toggleFavorite(menuBook.id);
-                setMenuBook(null);
-              }}
-              className="flex w-full items-center gap-3 rounded-xl border border-line bg-surface px-4 py-3 text-left text-sm font-medium text-fg"
-            >
-              <Heart
-                className="h-4 w-4"
-                fill={menuBook.isFavorite ? "currentColor" : "none"}
+          <div className="space-y-4 pb-2">
+            <div className="flex gap-3.5">
+              <BookCover
+                title={menuBook.title}
+                author={menuBook.author}
+                format={menuBook.format}
+                coverPath={menuBook.coverPath}
+                size="md"
               />
-              <span>
-                {menuBook.isFavorite ? "Quitar de favoritos" : "Añadir a favoritos"}
-              </span>
-            </button>
+              <div className="min-w-0 flex-1 space-y-1 py-0.5">
+                <h3 className="font-editorial line-clamp-2 text-base font-bold leading-snug text-fg">
+                  {menuBook.title}
+                </h3>
+                <p className="truncate text-xs text-muted">
+                  {menuBook.author || "Autor desconocido"}
+                </p>
+                <p className="tabular-nums pt-1 text-[11px] uppercase tracking-wide text-muted">
+                  {menuBook.format} · {menuBook.totalChapters} cap. ·{" "}
+                  {Math.round(menuBook.progress * 100)}% leído
+                </p>
+              </div>
+            </div>
+
             <button
               type="button"
               onClick={() => {
-                void deleteBook(menuBook.id);
+                const id = menuBook.id;
                 setMenuBook(null);
+                onOpenBook(id);
               }}
-              className="flex w-full items-center gap-3 rounded-xl border border-[var(--danger)] px-4 py-3 text-left text-sm font-medium text-[var(--danger)]"
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-accent py-3 text-sm font-semibold"
             >
-              <Trash2 className="h-4 w-4" />
-              <span>Eliminar de la biblioteca</span>
+              <span>Abrir en el lector</span>
+              <ArrowRight className="h-4 w-4" />
             </button>
+
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() => {
+                  void toggleFavorite(menuBook.id);
+                  setMenuBook(null);
+                }}
+                className="flex w-full items-center gap-3 rounded-xl border border-line bg-surface px-4 py-3 text-left text-sm font-medium text-fg"
+              >
+                <Heart
+                  className="h-4 w-4"
+                  fill={menuBook.isFavorite ? "currentColor" : "none"}
+                />
+                <span>
+                  {menuBook.isFavorite ? "Quitar de favoritos" : "Añadir a favoritos"}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  void deleteBook(menuBook.id);
+                  setMenuBook(null);
+                }}
+                className="flex w-full items-center gap-3 rounded-xl border border-[var(--danger)] px-4 py-3 text-left text-sm font-medium text-[var(--danger)]"
+              >
+                <Trash2 className="h-4 w-4" />
+                <span>Eliminar de la biblioteca</span>
+              </button>
+            </div>
           </div>
         )}
       </BottomSheet>

@@ -118,12 +118,24 @@ export const api = {
     invoke<SearchHit[]>("search_library", { query, limit }),
 
   // Remote & OPDS
-  searchGutendex: (query: string, page = 1) =>
-    invoke<GutendexSearchResult>("search_gutendex", { query, page }),
-  searchOpenLibrary: (query: string, page = 1) =>
-    invoke<GutendexSearchResult>("search_openlibrary", { query, page }),
-  searchRemoteBooks: (query: string, page = 1) =>
-    invoke<GutendexSearchResult>("search_remote_books", { query, page }),
+  searchGutendex: (query: string, page = 1, language?: string | null) =>
+    invoke<GutendexSearchResult>("search_gutendex", {
+      query,
+      page,
+      language: language ?? null,
+    }),
+  searchOpenLibrary: (query: string, page = 1, language?: string | null) =>
+    invoke<GutendexSearchResult>("search_openlibrary", {
+      query,
+      page,
+      language: language ?? null,
+    }),
+  searchRemoteBooks: (query: string, page = 1, language?: string | null) =>
+    invoke<GutendexSearchResult>("search_remote_books", {
+      query,
+      page,
+      language: language ?? null,
+    }),
   listOpdsCatalogs: () => invoke<OpdsCatalog[]>("list_opds_catalogs"),
   addOpdsCatalog: (name: string, url: string) =>
     invoke<OpdsCatalog>("add_opds_catalog", { name, url }),

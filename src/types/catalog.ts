@@ -8,6 +8,10 @@ export interface RemoteBook {
   downloadUrl: string;
   format: BookFormat;
   language: string | null;
+  description?: string | null;
+  subjects?: string[];
+  downloadCount?: number | null;
+  publishYear?: number | null;
 }
 
 export interface OpdsCatalog {
