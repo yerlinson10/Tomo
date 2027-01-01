@@ -87,9 +87,11 @@ pub fn import_book_from_uri(
             .parse()
             .map_err(|e| AppError::InvalidInput(format!("Invalid content URI: {e}")))?;
         let file_path = tauri_plugin_fs::FilePath::Url(parsed_url);
+        let mut open_opts = tauri_plugin_fs::OpenOptions::new();
+        open_opts.read(true);
         let mut reader = app
             .fs()
-            .open(file_path, tauri_plugin_fs::OpenOptions::new().read(true))
+            .open(file_path, open_opts)
             .map_err(|e| AppError::Io(std::io::Error::new(std::io::ErrorKind::Other, e.to_string())))?;
         let mut out = std::fs::File::create(&dest_path)?;
         let mut buf = [0u8; 64 * 1024];
