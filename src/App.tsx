@@ -128,6 +128,7 @@ export default function App() {
             setInitialJump(jump ?? null);
             setOpenBookId(id);
           }}
+          onGoExplore={() => setActiveTab("explore")}
         />
       ) : (
         <ExplorePage

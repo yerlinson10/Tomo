@@ -12,16 +12,21 @@ interface AppearanceSheetProps {
   onChange: (patch: Partial<ReaderSettings>) => void;
 }
 
-const THEMES: Array<{ id: ReaderTheme; label: string }> = [
-  { id: "light", label: "Papel" },
-  { id: "sepia", label: "Sepia" },
-  { id: "oled", label: "OLED" },
+const THEMES: Array<{
+  id: ReaderTheme;
+  label: string;
+  bg: string;
+  fg: string;
+}> = [
+  { id: "light", label: "Papel", bg: "#FAF9F6", fg: "#181816" },
+  { id: "sepia", label: "Sepia", bg: "#F4ECD8", fg: "#3B2F23" },
+  { id: "oled", label: "OLED", bg: "#000000", fg: "#E6E6E6" },
 ];
 
-const FONTS: Array<{ id: ReaderFontFamily; label: string }> = [
-  { id: "serif", label: "Serif" },
-  { id: "sans", label: "Sans" },
-  { id: "mono", label: "Mono" },
+const FONTS: Array<{ id: ReaderFontFamily; label: string; sample: string }> = [
+  { id: "serif", label: "Serif", sample: "Georgia, serif" },
+  { id: "sans", label: "Sans", sample: "system-ui, sans-serif" },
+  { id: "mono", label: "Mono", sample: "ui-monospace, monospace" },
 ];
 
 export function AppearanceSheet({
@@ -36,20 +41,22 @@ export function AppearanceSheet({
         <div className="space-y-2">
           <p className="text-xs font-medium text-muted">Tema</p>
           <div className="grid grid-cols-3 gap-2">
-            {THEMES.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => onChange({ theme: t.id })}
-                className={`rounded-lg border py-2.5 text-xs font-medium ${
-                  settings.theme === t.id
-                    ? "bg-accent border-transparent"
-                    : "border-line bg-surface text-fg"
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
+            {THEMES.map((t) => {
+              const active = settings.theme === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => onChange({ theme: t.id })}
+                  className={`flex items-center justify-center gap-2 rounded-xl border py-2.5 text-xs font-semibold ${
+                    active ? "border-2 border-[var(--fg)]" : "border-line"
+                  }`}
+                  style={{ backgroundColor: t.bg, color: t.fg }}
+                >
+                  <span>{t.label}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -61,7 +68,8 @@ export function AppearanceSheet({
                 key={f.id}
                 type="button"
                 onClick={() => onChange({ fontFamily: f.id })}
-                className={`rounded-lg border py-2.5 text-xs font-medium ${
+                style={{ fontFamily: f.sample }}
+                className={`rounded-xl border py-2.5 text-xs font-medium ${
                   settings.fontFamily === f.id
                     ? "bg-accent border-transparent"
                     : "border-line bg-surface text-fg"
@@ -73,26 +81,50 @@ export function AppearanceSheet({
           </div>
         </div>
 
-        <div className="space-y-1.5">
-          <div className="flex justify-between text-xs">
+        <div className="space-y-2">
+          <div className="flex items-center justify-between text-xs">
             <span className="text-muted">Tamaño de fuente</span>
-            <span className="font-medium">{settings.fontSizePx} px</span>
+            <span className="tabular-nums font-medium">{settings.fontSizePx} px</span>
           </div>
-          <input
-            type="range"
-            min={14}
-            max={28}
-            step={1}
-            value={settings.fontSizePx}
-            onChange={(e) => onChange({ fontSizePx: Number(e.target.value) })}
-            className="w-full accent-[var(--accent)]"
-          />
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                onChange({ fontSizePx: Math.max(14, settings.fontSizePx - 1) })
+              }
+              className="flex h-9 w-11 shrink-0 items-center justify-center rounded-lg border border-line bg-surface text-xs font-semibold"
+              aria-label="Reducir fuente"
+            >
+              A-
+            </button>
+            <input
+              type="range"
+              min={14}
+              max={28}
+              step={1}
+              value={settings.fontSizePx}
+              onChange={(e) => onChange({ fontSizePx: Number(e.target.value) })}
+              className="w-full accent-[var(--accent)]"
+            />
+            <button
+              type="button"
+              onClick={() =>
+                onChange({ fontSizePx: Math.min(28, settings.fontSizePx + 1) })
+              }
+              className="flex h-9 w-11 shrink-0 items-center justify-center rounded-lg border border-line bg-surface text-sm font-semibold"
+              aria-label="Aumentar fuente"
+            >
+              A+
+            </button>
+          </div>
         </div>
 
         <div className="space-y-1.5">
           <div className="flex justify-between text-xs">
             <span className="text-muted">Interlineado</span>
-            <span className="font-medium">{settings.lineHeight.toFixed(1)}</span>
+            <span className="tabular-nums font-medium">
+              {settings.lineHeight.toFixed(1)}
+            </span>
           </div>
           <input
             type="range"
@@ -108,7 +140,9 @@ export function AppearanceSheet({
         <div className="space-y-1.5">
           <div className="flex justify-between text-xs">
             <span className="text-muted">Márgenes laterales</span>
-            <span className="font-medium">{settings.marginHorizontalPx} px</span>
+            <span className="tabular-nums font-medium">
+              {settings.marginHorizontalPx} px
+            </span>
           </div>
           <input
             type="range"

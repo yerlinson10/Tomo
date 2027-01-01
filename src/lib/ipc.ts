@@ -120,6 +120,10 @@ export const api = {
   // Remote & OPDS
   searchGutendex: (query: string, page = 1) =>
     invoke<GutendexSearchResult>("search_gutendex", { query, page }),
+  searchOpenLibrary: (query: string, page = 1) =>
+    invoke<GutendexSearchResult>("search_openlibrary", { query, page }),
+  searchRemoteBooks: (query: string, page = 1) =>
+    invoke<GutendexSearchResult>("search_remote_books", { query, page }),
   listOpdsCatalogs: () => invoke<OpdsCatalog[]>("list_opds_catalogs"),
   addOpdsCatalog: (name: string, url: string) =>
     invoke<OpdsCatalog>("add_opds_catalog", { name, url }),

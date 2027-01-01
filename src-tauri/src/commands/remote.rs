@@ -6,7 +6,7 @@ use tomo_core::importer::import_staged_file;
 use tomo_core::models::{
     BookFormat, DownloadProgressEvent, GutendexSearchResult, OpdsCatalog, OpdsFeedResult,
 };
-use tomo_core::remote::{downloader, gutendex, opds};
+use tomo_core::remote::{downloader, gutendex, opds, openlibrary, search_unified as core_search_unified};
 
 #[derive(serde::Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -18,6 +18,22 @@ pub struct ExternalFilePayload {
 #[tauri::command]
 pub async fn search_gutendex(query: String, page: Option<u32>) -> AppResult<GutendexSearchResult> {
     gutendex::search_gutendex(&query, page.unwrap_or(1)).await
+}
+
+#[tauri::command]
+pub async fn search_openlibrary(
+    query: String,
+    page: Option<u32>,
+) -> AppResult<GutendexSearchResult> {
+    openlibrary::search_openlibrary(&query, page.unwrap_or(1)).await
+}
+
+#[tauri::command]
+pub async fn search_remote_books(
+    query: String,
+    page: Option<u32>,
+) -> AppResult<GutendexSearchResult> {
+    core_search_unified(&query, page.unwrap_or(1)).await
 }
 
 #[tauri::command]

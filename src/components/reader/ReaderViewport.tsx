@@ -216,6 +216,23 @@ export function ReaderViewport({
     }
   }, [onNextChapter, emitPageState]);
 
+  // Keyboard page navigation on desktop (Left/Right/PageUp/PageDown/Space)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (e.key === "ArrowRight" || e.key === "PageDown" || e.key === " ") {
+        e.preventDefault();
+        goNextPage();
+      } else if (e.key === "ArrowLeft" || e.key === "PageUp") {
+        e.preventDefault();
+        goPrevPage();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [goNextPage, goPrevPage]);
+
   const handleTapAt = useCallback(
     (clientX: number) => {
       const sel = window.getSelection();

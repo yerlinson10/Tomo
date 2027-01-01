@@ -53,6 +53,8 @@ pub fn run() {
             commands::search::search_in_book,
             commands::search::search_library,
             commands::remote::search_gutendex,
+            commands::remote::search_openlibrary,
+            commands::remote::search_remote_books,
             commands::remote::list_opds_catalogs,
             commands::remote::add_opds_catalog,
             commands::remote::delete_opds_catalog,

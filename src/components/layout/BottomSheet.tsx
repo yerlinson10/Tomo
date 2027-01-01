@@ -50,7 +50,7 @@ export function BottomSheet({
         aria-hidden="true"
       />
       <div
-        className={`relative z-10 flex w-full flex-col rounded-t-2xl border-t border-line bg-elevated text-fg safe-bottom ${maxHeightClass}`}
+        className={`animate-sheet-up relative z-10 flex w-full flex-col rounded-t-2xl border-t border-line bg-elevated text-fg safe-bottom ${maxHeightClass}`}
       >
         <div className="flex justify-center pt-2.5 pb-1">
           <div className="h-1 w-10 rounded-full bg-[var(--border)]" />
