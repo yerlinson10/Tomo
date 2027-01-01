@@ -1,6 +1,6 @@
 [package]
 name = "tomo-core"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "Tauri-independent core library for Tomo (SQLite FTS5, parsers, PDF reflow, remote catalogs)"
 
