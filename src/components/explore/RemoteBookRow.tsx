@@ -71,10 +71,10 @@ export function RemoteBookRow({
           e.stopPropagation();
           onDownload(book);
         }}
-        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-transform active:scale-95 disabled:opacity-60 ${
+        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-all duration-150 active:scale-90 disabled:opacity-60 ${
           isReady
-            ? "border-transparent bg-accent"
-            : "border-line bg-surface text-fg"
+            ? "border-transparent bg-brand"
+            : "border-line bg-surface text-fg hover:border-[var(--brand)] hover:text-brand"
         }`}
         aria-label={`Descargar ${book.title}`}
       >

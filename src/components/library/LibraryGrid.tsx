@@ -31,11 +31,11 @@ export function LibraryGrid({
         <p className="mt-1 max-w-xs text-xs leading-relaxed text-muted">
           Importa archivos EPUB, PDF, DOCX, TXT o MD desde tu dispositivo, o busca clásicos gratuitos en Explorar.
         </p>
-        <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
           <button
             type="button"
             onClick={onImport}
-            className="flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-xs font-medium"
+            className="btn-primary flex items-center gap-1.5 rounded-full px-4 py-2.5 text-xs font-semibold"
           >
             <Plus className="h-4 w-4" />
             <span>Importar libro</span>
@@ -44,9 +44,9 @@ export function LibraryGrid({
             <button
               type="button"
               onClick={onGoExplore}
-              className="flex items-center gap-1.5 rounded-lg border border-line bg-surface px-4 py-2 text-xs font-medium text-fg"
+              className="btn-soft flex items-center gap-1.5 rounded-full px-4 py-2.5 text-xs font-semibold"
             >
-              <Compass className="h-4 w-4" />
+              <Compass className="h-4 w-4 text-brand" />
               <span>Explorar gratis</span>
             </button>
           )}

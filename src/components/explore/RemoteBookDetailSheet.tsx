@@ -109,7 +109,7 @@ export function RemoteBookDetailSheet({
                 onClose();
                 onOpenBook(download.bookId!);
               }}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-accent py-3 text-sm font-semibold active:scale-[0.99]"
+              className="btn-primary flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm font-semibold"
             >
               <Check className="h-4 w-4" />
               <span>Abrir en el lector</span>
@@ -119,7 +119,7 @@ export function RemoteBookDetailSheet({
               type="button"
               disabled={isDownloading}
               onClick={() => onDownload(book)}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-accent py-3 text-sm font-semibold transition-transform active:scale-[0.99] disabled:opacity-75"
+              className="btn-primary flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm font-semibold disabled:opacity-75"
             >
               {isDownloading ? (
                 <>

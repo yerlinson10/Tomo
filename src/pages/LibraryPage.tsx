@@ -1,11 +1,14 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import {
   ArrowRight,
+  BookMarked,
   Heart,
   LayoutGrid,
   List,
+  Moon,
   Plus,
   Search,
+  Sun,
   Trash2,
   X,
 } from "lucide-react";
@@ -18,12 +21,15 @@ import { useLibrary } from "../hooks/useLibrary";
 import { api } from "../lib/ipc";
 import type { BookSummary, SearchHit } from "../types/book";
 import type { DownloadProgressEvent } from "../types/catalog";
+import type { ReaderTheme } from "../types/settings";
 
 type LibraryFilter = "all" | "favorites" | "epub" | "pdf";
 
 interface LibraryPageProps {
   downloads: DownloadProgressEvent[];
   refreshToken: number;
+  theme: ReaderTheme;
+  onCycleTheme: () => void;
   onDismissDownload: (id: string) => void;
   onOpenBook: (
     bookId: string,
@@ -35,20 +41,21 @@ interface LibraryPageProps {
 export function LibraryPage({
   downloads,
   refreshToken,
+  theme,
+  onCycleTheme,
   onDismissDownload,
   onOpenBook,
   onGoExplore,
 }: LibraryPageProps) {
   const [filter, setFilter] = useState<LibraryFilter>("all");
   const [layout, setLayout] = useState<"list" | "grid">("list");
-  const [importing, setImporting] = useState(false);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchHits, setSearchHits] = useState<SearchHit[]>([]);
   const [searching, setSearching] = useState(false);
   const [menuBook, setMenuBook] = useState<BookSummary | null>(null);
 
-  const { books, loading, error, refresh, importFromUri, toggleFavorite, deleteBook } =
+  const { books, loading, error, refresh, toggleFavorite, deleteBook } =
     useLibrary(false);
 
   useEffect(() => {
@@ -86,6 +93,7 @@ export function LibraryPage({
     return books.find((b) => b.lastReadAt !== null) ?? books[0] ?? null;
   }, [books, filter, searchQuery]);
 
+  // Launches import in background so the UI never freezes on large PDFs/EPUBs
   const handleImport = async () => {
     setStatusError(null);
     try {
@@ -99,31 +107,46 @@ export function LibraryPage({
         ],
       });
       if (!selected || typeof selected !== "string") return;
-      setImporting(true);
       const name = selected.split(/[/\\]/).pop() ?? null;
-      await importFromUri(selected, name);
+      await api.startImportBook(selected, name);
     } catch (e) {
       setStatusError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setImporting(false);
     }
   };
 
   return (
-    <div className="flex h-full flex-col bg-app text-fg">
-      <header className="safe-top border-b border-line px-4 pb-3 pt-4">
+    <div className="animate-view-enter flex h-full flex-col bg-app text-fg">
+      <header className="safe-top border-b border-line bg-app/95 px-4 pb-3 pt-4 backdrop-blur-sm">
         <div className="mx-auto flex max-w-2xl items-center justify-between gap-2">
           <div>
-            <h1 className="font-editorial text-2xl font-bold tracking-tight">Tomo</h1>
+            <h1 className="font-editorial text-2xl font-bold tracking-tight text-fg">
+              Tomo
+            </h1>
             <p className="text-[11px] text-muted">
               {books.length} {books.length === 1 ? "libro" : "libros"} en tu estantería
             </p>
           </div>
+
           <div className="flex items-center gap-1.5">
             <button
               type="button"
+              onClick={onCycleTheme}
+              className="btn-soft flex h-9 w-9 items-center justify-center rounded-full"
+              aria-label="Cambiar tema (Papel, Sepia, OLED)"
+              title={`Tema: ${theme === "light" ? "Papel" : theme === "sepia" ? "Sepia" : "OLED"}`}
+            >
+              {theme === "oled" ? (
+                <Moon className="h-4 w-4 text-brand" />
+              ) : theme === "sepia" ? (
+                <BookMarked className="h-4 w-4 text-brand" />
+              ) : (
+                <Sun className="h-4 w-4 text-brand" />
+              )}
+            </button>
+            <button
+              type="button"
               onClick={() => setLayout((l) => (l === "list" ? "grid" : "list"))}
-              className="flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-surface text-fg"
+              className="btn-soft flex h-9 w-9 items-center justify-center rounded-full"
               aria-label="Cambiar vista"
             >
               {layout === "list" ? (
@@ -134,17 +157,16 @@ export function LibraryPage({
             </button>
             <button
               type="button"
-              disabled={importing}
               onClick={() => void handleImport()}
-              className="flex h-9 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-xs font-medium disabled:opacity-50"
+              className="btn-primary flex h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold"
             >
               <Plus className="h-4 w-4" />
-              <span>{importing ? "Importando…" : "Importar"}</span>
+              <span>Importar</span>
             </button>
           </div>
         </div>
 
-        <div className="mx-auto mt-3 flex max-w-2xl items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 focus-within:border-[var(--fg)]">
+        <div className="mx-auto mt-3 flex max-w-2xl items-center gap-2 rounded-2xl border border-line bg-surface px-3.5 py-2 transition-colors focus-within:border-[var(--brand)]">
           <Search className="h-4 w-4 shrink-0 text-muted" />
           <input
             type="text"
@@ -152,14 +174,14 @@ export function LibraryPage({
             enterKeyHint="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Buscar texto en tus libros (FTS5)…"
+            placeholder="Buscar texto dentro de tus libros…"
             className="w-full bg-transparent text-sm text-fg outline-none placeholder:text-muted"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => setSearchQuery("")}
-              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted hover:bg-app hover:text-fg"
+              className="btn-icon flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted hover:text-fg"
               aria-label="Limpiar búsqueda"
             >
               <X className="h-3.5 w-3.5" />
@@ -181,10 +203,10 @@ export function LibraryPage({
                 key={id}
                 type="button"
                 onClick={() => setFilter(id)}
-                className={`shrink-0 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                className={`shrink-0 rounded-full border px-3.5 py-1 text-xs font-medium transition-all duration-150 active:scale-95 ${
                   filter === id
-                    ? "bg-accent border-transparent"
-                    : "border-line bg-surface text-muted"
+                    ? "border-transparent bg-accent"
+                    : "border-line bg-surface text-muted hover:text-fg"
                 }`}
               >
                 {label}
@@ -203,7 +225,7 @@ export function LibraryPage({
           />
 
           {(error || statusError) && (
-            <div className="my-3 rounded-xl border border-[var(--danger)] px-3 py-2.5 text-xs text-[var(--danger)]">
+            <div className="my-3 rounded-2xl border border-[var(--danger)] px-3.5 py-2.5 text-xs text-[var(--danger)]">
               {statusError || error}
             </div>
           )}
@@ -227,9 +249,9 @@ export function LibraryPage({
                           charOffset: hit.matchOffset,
                         })
                       }
-                      className="w-full py-3.5 text-left active:opacity-80"
+                      className="w-full py-3.5 text-left transition-opacity active:opacity-75"
                     >
-                      <p className="text-xs font-semibold text-fg">
+                      <p className="font-editorial text-sm font-semibold text-fg">
                         {hit.bookTitle}
                       </p>
                       <p className="text-[11px] text-muted">
@@ -249,14 +271,19 @@ export function LibraryPage({
           ) : (
             <>
               {continueBook && books.length > 0 && (
-                <section className="mt-4 mb-2 rounded-xl border border-line bg-surface p-3.5">
-                  <p className="mb-2.5 text-[10px] font-semibold uppercase tracking-widest text-muted">
-                    {continueBook.lastReadAt ? "Continuar leyendo" : "Listo para leer"}
-                  </p>
+                <section className="mt-4 mb-3 rounded-2xl border border-line bg-elevated p-4">
+                  <div className="mb-3 flex items-center justify-between">
+                    <span className="rounded-full bg-brand-soft px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider">
+                      {continueBook.lastReadAt ? "Continuar leyendo" : "Recién añadido"}
+                    </span>
+                    <span className="tabular-nums text-[11px] font-semibold text-muted">
+                      {Math.round(continueBook.progress * 100)}%
+                    </span>
+                  </div>
                   <button
                     type="button"
                     onClick={() => onOpenBook(continueBook.id)}
-                    className="flex w-full items-stretch gap-3.5 text-left active:opacity-85"
+                    className="flex w-full items-stretch gap-4 text-left transition-transform duration-150 active:scale-[0.99]"
                   >
                     <BookCover
                       title={continueBook.title}
@@ -275,28 +302,28 @@ export function LibraryPage({
                         </p>
                       </div>
 
-                      <div className="space-y-2">
-                        <div className="tabular-nums flex items-center justify-between text-[11px] text-muted">
-                          <span>
-                            Cap. {continueBook.currentChapter + 1} /{" "}
-                            {continueBook.totalChapters}
-                          </span>
-                          <span className="font-semibold text-fg">
-                            {Math.round(continueBook.progress * 100)}%
-                          </span>
+                      <div className="space-y-2.5">
+                        <div className="space-y-1">
+                          <div className="tabular-nums flex items-center justify-between text-[11px] text-muted">
+                            <span>
+                              Cap. {continueBook.currentChapter + 1} de{" "}
+                              {continueBook.totalChapters}
+                            </span>
+                            <span className="uppercase">{continueBook.format}</span>
+                          </div>
+                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface">
+                            <div
+                              className="h-full rounded-full bg-brand transition-all duration-300"
+                              style={{
+                                width: `${Math.max(2, Math.round(continueBook.progress * 100))}%`,
+                              }}
+                            />
+                          </div>
                         </div>
-                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-app">
-                          <div
-                            className="h-full bg-[var(--accent)]"
-                            style={{
-                              width: `${Math.round(continueBook.progress * 100)}%`,
-                            }}
-                          />
-                        </div>
-                        <div className="inline-flex items-center gap-1 text-xs font-semibold text-fg">
-                          <span>Abrir libro</span>
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand">
+                          <span>Seguir leyendo</span>
                           <ArrowRight className="h-3.5 w-3.5" />
-                        </div>
+                        </span>
                       </div>
                     </div>
                   </button>
@@ -324,7 +351,7 @@ export function LibraryPage({
       >
         {menuBook && (
           <div className="space-y-4 pb-2">
-            <div className="flex gap-3.5">
+            <div className="flex gap-4">
               <BookCover
                 title={menuBook.title}
                 author={menuBook.author}
@@ -353,7 +380,7 @@ export function LibraryPage({
                 setMenuBook(null);
                 onOpenBook(id);
               }}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-accent py-3 text-sm font-semibold"
+              className="btn-primary flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm font-semibold"
             >
               <span>Abrir en el lector</span>
               <ArrowRight className="h-4 w-4" />
@@ -366,11 +393,15 @@ export function LibraryPage({
                   void toggleFavorite(menuBook.id);
                   setMenuBook(null);
                 }}
-                className="flex w-full items-center gap-3 rounded-xl border border-line bg-surface px-4 py-3 text-left text-sm font-medium text-fg"
+                className="btn-soft flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-left text-sm font-medium"
               >
                 <Heart
                   className="h-4 w-4"
-                  fill={menuBook.isFavorite ? "currentColor" : "none"}
+                  style={
+                    menuBook.isFavorite
+                      ? { color: "var(--favorite)", fill: "var(--favorite)" }
+                      : undefined
+                  }
                 />
                 <span>
                   {menuBook.isFavorite ? "Quitar de favoritos" : "Añadir a favoritos"}
@@ -382,7 +413,7 @@ export function LibraryPage({
                   void deleteBook(menuBook.id);
                   setMenuBook(null);
                 }}
-                className="flex w-full items-center gap-3 rounded-xl border border-[var(--danger)] px-4 py-3 text-left text-sm font-medium text-[var(--danger)]"
+                className="flex w-full items-center gap-3 rounded-2xl border border-[var(--danger)] px-4 py-3 text-left text-sm font-medium text-[var(--danger)] transition-transform active:scale-[0.98]"
               >
                 <Trash2 className="h-4 w-4" />
                 <span>Eliminar de la biblioteca</span>

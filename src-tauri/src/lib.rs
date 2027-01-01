@@ -39,6 +39,7 @@ pub fn run() {
             commands::library::list_books,
             commands::library::get_book_detail,
             commands::library::import_book_from_uri,
+            commands::library::start_import_book,
             commands::library::toggle_favorite,
             commands::library::delete_book,
             commands::reader::get_chapter,

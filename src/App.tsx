@@ -101,6 +101,12 @@ export default function App() {
     };
   }, [importExternalUri]);
 
+  const cycleTheme = useCallback(() => {
+    const order = ["light", "sepia", "oled"] as const;
+    const next = order[(order.indexOf(settings.theme) + 1) % order.length];
+    updateSettings({ theme: next });
+  }, [settings.theme, updateSettings]);
+
   if (openBookId) {
     return (
       <ReaderPage
@@ -123,6 +129,8 @@ export default function App() {
         <LibraryPage
           downloads={downloads}
           refreshToken={libraryRefreshToken}
+          theme={settings.theme}
+          onCycleTheme={cycleTheme}
           onDismissDownload={dismiss}
           onOpenBook={(id, jump) => {
             setInitialJump(jump ?? null);

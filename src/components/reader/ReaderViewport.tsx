@@ -78,10 +78,10 @@ export function ReaderViewport({
 
   const fontStack =
     settings.fontFamily === "serif"
-      ? 'Georgia, "Times New Roman", "Noto Serif", serif'
+      ? '"Newsreader", "Lora", Georgia, "Times New Roman", serif'
       : settings.fontFamily === "mono"
       ? 'ui-monospace, "SF Mono", Menlo, monospace'
-      : '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      : '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
 
   const emitPageState = useCallback(() => {
     const scroller = scrollerRef.current;
@@ -195,12 +195,11 @@ export function ReaderViewport({
     const pw = measurePageWidth(scroller);
     const idx = getCurrentPageIndex(scroller, pw);
     if (idx > 0) {
-      scrollToPage(scroller, idx - 1, pw, "auto");
-      requestAnimationFrame(emitPageState);
+      scrollToPage(scroller, idx - 1, pw, "smooth");
     } else {
       onPrevChapter();
     }
-  }, [onPrevChapter, emitPageState]);
+  }, [onPrevChapter]);
 
   const goNextPage = useCallback(() => {
     const scroller = scrollerRef.current;
@@ -209,12 +208,11 @@ export function ReaderViewport({
     const idx = getCurrentPageIndex(scroller, pw);
     const total = measurePageCount(scroller, pw);
     if (idx < total - 1) {
-      scrollToPage(scroller, idx + 1, pw, "auto");
-      requestAnimationFrame(emitPageState);
+      scrollToPage(scroller, idx + 1, pw, "smooth");
     } else {
       onNextChapter();
     }
-  }, [onNextChapter, emitPageState]);
+  }, [onNextChapter]);
 
   // Keyboard page navigation on desktop (Left/Right/PageUp/PageDown/Space)
   useEffect(() => {
@@ -279,13 +277,20 @@ export function ReaderViewport({
     }
   };
 
+  // Exact CSS column math:
+  // column-width = pageWidth - 2*pad AND column-gap = 2*pad ensures page k
+  // always aligns at x = k * pageWidth with zero peeking of page k+1 on the right edge.
+  const pad = settings.marginHorizontalPx;
+  const colWidth = Math.max(120, pageWidth - pad * 2);
   const proseStyle: CSSProperties = {
     fontFamily: fontStack,
     fontSize: `${settings.fontSizePx}px`,
     lineHeight: settings.lineHeight,
-    paddingLeft: `${settings.marginHorizontalPx}px`,
-    paddingRight: `${settings.marginHorizontalPx}px`,
-    columnWidth: `${pageWidth}px`,
+    width: `${pageWidth}px`,
+    paddingLeft: `${pad}px`,
+    paddingRight: `${pad}px`,
+    columnWidth: `${colWidth}px`,
+    columnGap: `${pad * 2}px`,
   };
 
   return (

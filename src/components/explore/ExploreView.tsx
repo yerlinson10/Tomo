@@ -206,8 +206,8 @@ export function ExploreView({
       : [];
 
   return (
-    <div className="flex h-full flex-col bg-app text-fg">
-      <header className="safe-top relative border-b border-line px-4 pb-3 pt-4">
+    <div className="animate-view-enter flex h-full flex-col bg-app text-fg">
+      <header className="safe-top relative border-b border-line bg-app/95 px-4 pb-3 pt-4 backdrop-blur-sm">
         <div className="mx-auto flex max-w-2xl items-center justify-between">
           <div>
             <h1 className="font-editorial text-2xl font-bold tracking-tight">
@@ -260,10 +260,10 @@ export function ExploreView({
                 e.preventDefault();
                 void executeSearch(source, query, language, 1, false);
               }}
-              className="mx-auto mt-2.5 flex max-w-2xl items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 focus-within:border-[var(--fg)]"
+              className="mx-auto mt-2.5 flex max-w-2xl items-center gap-2 rounded-2xl border border-line bg-surface px-3.5 py-2 transition-colors focus-within:border-[var(--brand)]"
             >
               {loading ? (
-                <Loader2 className="h-4 w-4 shrink-0 animate-spin text-fg" />
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin text-brand" />
               ) : (
                 <Search className="h-4 w-4 shrink-0 text-muted" />
               )}
@@ -298,10 +298,10 @@ export function ExploreView({
                   key={lang.id}
                   type="button"
                   onClick={() => setLanguage(lang.id)}
-                  className={`shrink-0 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                  className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-all duration-150 active:scale-95 ${
                     language === lang.id
-                      ? "bg-accent border-transparent"
-                      : "border-line bg-app text-muted"
+                      ? "border-transparent bg-brand"
+                      : "border-line bg-app text-muted hover:text-fg"
                   }`}
                 >
                   {lang.label}
@@ -329,7 +329,7 @@ export function ExploreView({
         {/* Clear indeterminate progress bar whenever a search is in flight */}
         {loading && (
           <div className="absolute bottom-0 left-0 right-0 h-0.5 overflow-hidden bg-surface">
-            <div className="animate-loading-bar h-full w-2/5 bg-[var(--accent)]" />
+            <div className="animate-loading-bar h-full w-2/5 bg-brand" />
           </div>
         )}
       </header>

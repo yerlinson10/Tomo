@@ -16,9 +16,8 @@
 
 .reader-columns {
   height: 100%;
+  box-sizing: border-box;
   column-fill: auto;
-  column-gap: 0px;
-  column-width: var(--page-width, 100vw);
   overflow-wrap: break-word;
   word-break: break-word;
   hyphens: auto;
@@ -29,19 +28,21 @@
 .reader-prose h2,
 .reader-prose h3,
 .reader-prose h4 {
+  font-family: "Newsreader", "Lora", Georgia, "Iowan Old Style", serif;
   font-weight: 700;
-  line-height: 1.25;
-  margin-top: 1.2em;
-  margin-bottom: 0.6em;
+  line-height: 1.28;
+  margin-top: 1.25em;
+  margin-bottom: 0.65em;
   break-after: avoid;
+  color: var(--fg);
 }
 
 .reader-prose h1 {
-  font-size: 1.45em;
+  font-size: 1.48em;
 }
 
 .reader-prose h2 {
-  font-size: 1.25em;
+  font-size: 1.26em;
 }
 
 .reader-prose h3 {
@@ -58,17 +59,19 @@
 
 .reader-prose blockquote {
   margin: 1em 0;
-  padding-left: 1em;
-  border-left: 2px solid var(--border);
+  padding: 0.25em 0 0.25em 1em;
+  border-left: 2.5px solid var(--accent-soft-border);
   color: var(--fg-muted);
+  font-style: italic;
 }
 
 .reader-prose img {
   display: block;
   max-width: 100%;
-  max-height: 65vh;
+  max-height: 62vh;
   height: auto;
   margin: 1em auto;
+  border-radius: 6px;
   object-fit: contain;
   break-inside: avoid;
 }
@@ -76,6 +79,7 @@
 .reader-prose pre {
   background-color: var(--surface);
   border: 1px solid var(--border);
+  border-radius: 8px;
   padding: 0.75em;
   overflow-x: auto;
   font-size: 0.85em;
@@ -90,8 +94,9 @@
 
 .reader-prose mark[data-highlight-id] {
   color: inherit;
-  border-radius: 2px;
-  padding: 0 1px;
+  border-radius: 3px;
+  padding: 0 2px;
+  transition: opacity 150ms ease;
 }
 
 .reader-prose mark[data-color="yellow"] {

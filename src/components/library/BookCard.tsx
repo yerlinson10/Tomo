@@ -129,10 +129,10 @@ export function BookCard({
           </p>
         </button>
 
-        <div className="mt-1.5 flex items-center justify-between">
+        <div className="mt-2 flex items-center justify-between">
           <div className="h-1 flex-1 overflow-hidden rounded-full bg-surface">
             <div
-              className="h-full bg-[var(--accent)] transition-all"
+              className="h-full rounded-full bg-brand transition-all duration-300"
               style={{ width: `${pct}%` }}
             />
           </div>
@@ -140,18 +140,22 @@ export function BookCard({
             <button
               type="button"
               onClick={() => onToggleFavorite(book.id)}
-              className="flex h-7 w-7 items-center justify-center rounded-full text-muted hover:text-fg"
+              className="btn-icon flex h-7 w-7 items-center justify-center rounded-full text-muted"
               aria-label={book.isFavorite ? "Quitar de favoritos" : "Favorito"}
             >
               <Heart
                 className="h-3.5 w-3.5"
-                fill={book.isFavorite ? "currentColor" : "none"}
+                style={
+                  book.isFavorite
+                    ? { color: "var(--favorite)", fill: "var(--favorite)" }
+                    : undefined
+                }
               />
             </button>
             <button
               type="button"
               onClick={() => onRequestDelete(book)}
-              className="flex h-7 w-7 items-center justify-center rounded-full text-muted hover:text-fg"
+              className="btn-icon flex h-7 w-7 items-center justify-center rounded-full text-muted hover:text-fg"
               aria-label="Opciones del libro"
             >
               <MoreVertical className="h-3.5 w-3.5" />
@@ -195,7 +199,7 @@ export function BookCard({
             </div>
             <div className="h-1 w-full overflow-hidden rounded-full bg-surface">
               <div
-                className="h-full bg-[var(--accent)] transition-all"
+                className="h-full rounded-full bg-brand transition-all duration-300"
                 style={{ width: `${pct}%` }}
               />
             </div>
@@ -207,18 +211,22 @@ export function BookCard({
         <button
           type="button"
           onClick={() => onToggleFavorite(book.id)}
-          className="flex h-9 w-9 items-center justify-center rounded-full text-muted hover:text-fg"
+          className="btn-icon flex h-9 w-9 items-center justify-center rounded-full text-muted"
           aria-label={book.isFavorite ? "Quitar de favoritos" : "Marcar favorito"}
         >
           <Heart
             className="h-4 w-4"
-            fill={book.isFavorite ? "currentColor" : "none"}
+            style={
+              book.isFavorite
+                ? { color: "var(--favorite)", fill: "var(--favorite)" }
+                : undefined
+            }
           />
         </button>
         <button
           type="button"
           onClick={() => onRequestDelete(book)}
-          className="flex h-9 w-9 items-center justify-center rounded-full text-muted hover:text-fg"
+          className="btn-icon flex h-9 w-9 items-center justify-center rounded-full text-muted hover:text-fg"
           aria-label="Opciones del libro"
         >
           <MoreVertical className="h-4 w-4" />

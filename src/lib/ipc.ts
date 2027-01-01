@@ -49,6 +49,8 @@ export const api = {
     invoke<BookDetail>("get_book_detail", { bookId }),
   importBookFromUri: (uri: string, fileName?: string | null) =>
     invoke<BookSummary>("import_book_from_uri", { uri, fileName: fileName ?? null }),
+  startImportBook: (uri: string, fileName?: string | null) =>
+    invoke<string>("start_import_book", { uri, fileName: fileName ?? null }),
   toggleFavorite: (bookId: string) =>
     invoke<boolean>("toggle_favorite", { bookId }),
   deleteBook: (bookId: string) => invoke<void>("delete_book", { bookId }),

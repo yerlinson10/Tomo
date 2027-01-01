@@ -10,25 +10,25 @@ interface BottomNavProps {
 export function BottomNav({ activeTab, onSelect }: BottomNavProps) {
   return (
     <nav
-      className="fixed bottom-0 left-0 right-0 z-30 border-t border-line bg-elevated safe-bottom"
+      className="fixed bottom-0 left-0 right-0 z-30 border-t border-line bg-elevated/95 backdrop-blur-md safe-bottom"
       aria-label="Navegación principal"
     >
-      <div className="mx-auto flex h-16 max-w-2xl items-center justify-around px-4">
+      <div className="mx-auto flex h-16 max-w-2xl items-center justify-around px-6">
         <button
           type="button"
           onClick={() => onSelect("library")}
-          className={`flex flex-1 flex-col items-center justify-center gap-1 py-1 text-[11px] font-medium transition-colors ${
-            activeTab === "library" ? "text-fg" : "text-muted"
+          className={`flex flex-1 flex-col items-center justify-center gap-1 py-1 text-[11px] font-semibold transition-all duration-150 active:scale-95 ${
+            activeTab === "library" ? "text-brand" : "text-muted"
           }`}
         >
           <span
-            className={`flex h-7 w-14 items-center justify-center rounded-full transition-colors ${
-              activeTab === "library" ? "bg-surface" : "bg-transparent"
+            className={`flex h-7 w-14 items-center justify-center rounded-full transition-colors duration-200 ${
+              activeTab === "library" ? "bg-brand-soft" : "bg-transparent"
             }`}
           >
             <BookOpen
               className="h-4 w-4"
-              strokeWidth={activeTab === "library" ? 2.3 : 1.7}
+              strokeWidth={activeTab === "library" ? 2.3 : 1.75}
             />
           </span>
           <span>Biblioteca</span>
@@ -37,18 +37,18 @@ export function BottomNav({ activeTab, onSelect }: BottomNavProps) {
         <button
           type="button"
           onClick={() => onSelect("explore")}
-          className={`flex flex-1 flex-col items-center justify-center gap-1 py-1 text-[11px] font-medium transition-colors ${
-            activeTab === "explore" ? "text-fg" : "text-muted"
+          className={`flex flex-1 flex-col items-center justify-center gap-1 py-1 text-[11px] font-semibold transition-all duration-150 active:scale-95 ${
+            activeTab === "explore" ? "text-brand" : "text-muted"
           }`}
         >
           <span
-            className={`flex h-7 w-14 items-center justify-center rounded-full transition-colors ${
-              activeTab === "explore" ? "bg-surface" : "bg-transparent"
+            className={`flex h-7 w-14 items-center justify-center rounded-full transition-colors duration-200 ${
+              activeTab === "explore" ? "bg-brand-soft" : "bg-transparent"
             }`}
           >
             <Compass
               className="h-4 w-4"
-              strokeWidth={activeTab === "explore" ? 2.3 : 1.7}
+              strokeWidth={activeTab === "explore" ? 2.3 : 1.75}
             />
           </span>
           <span>Explorar</span>

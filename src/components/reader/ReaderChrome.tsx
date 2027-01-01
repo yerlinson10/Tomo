@@ -1,6 +1,7 @@
 import {
   ArrowLeft,
   Bookmark,
+  FileText,
   Highlighter,
   List,
   Search,
@@ -46,46 +47,57 @@ export function ReaderChrome({
   onOpenOriginalPdf,
   onSeekChapter,
 }: ReaderChromeProps) {
-  if (!visible) {
-    return (
-      <div className="pointer-events-none fixed bottom-0 left-0 right-0 z-20 flex items-center justify-between px-4 pb-2 pt-1 text-[10px] text-muted safe-bottom">
-        <span className="max-w-[60%] truncate">{chapterTitle}</span>
-        <span>
+  return (
+    <>
+      {/* Minimal passive footer when HUD is hidden */}
+      <div
+        className={`pointer-events-none fixed bottom-0 left-0 right-0 z-20 flex items-center justify-between px-5 pb-2.5 pt-1 text-[11px] text-muted transition-opacity duration-200 safe-bottom ${
+          visible ? "opacity-0" : "opacity-85"
+        }`}
+      >
+        <span className="max-w-[62%] truncate font-medium">{chapterTitle}</span>
+        <span className="tabular-nums">
           {pageIndex + 1}/{pageCount} · {Math.round(progress * 100)}%
         </span>
       </div>
-    );
-  }
 
-  return (
-    <>
-      <header className="fixed left-0 right-0 top-0 z-40 border-b border-line bg-elevated safe-top">
-        <div className="flex h-12 items-center gap-1 px-2">
+      {/* Smooth sliding top bar */}
+      <header
+        className={`fixed left-0 right-0 top-0 z-40 border-b border-line bg-elevated/95 backdrop-blur-md transition-all duration-200 ease-out safe-top ${
+          visible
+            ? "translate-y-0 opacity-100"
+            : "pointer-events-none -translate-y-full opacity-0"
+        }`}
+      >
+        <div className="flex h-13 items-center gap-1.5 px-2.5">
           <button
             type="button"
             onClick={onBack}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-fg"
+            className="btn-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-fg"
             aria-label="Volver a biblioteca"
           >
             <ArrowLeft className="h-5 w-5" />
           </button>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-fg">{bookTitle}</p>
+            <p className="font-editorial truncate text-sm font-bold text-fg">
+              {bookTitle}
+            </p>
             <p className="truncate text-[11px] text-muted">{chapterTitle}</p>
           </div>
           {isPdf && onOpenOriginalPdf && (
             <button
               type="button"
               onClick={onOpenOriginalPdf}
-              className="rounded-md border border-line px-2 py-1 text-[10px] font-medium text-fg"
+              className="flex items-center gap-1 rounded-full border border-line bg-surface px-2.5 py-1.5 text-[11px] font-medium text-fg transition-transform active:scale-95"
             >
-              Original
+              <FileText className="h-3.5 w-3.5 text-brand" />
+              <span>Original</span>
             </button>
           )}
           <button
             type="button"
             onClick={onOpenSearch}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-fg"
+            className="btn-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-fg"
             aria-label="Buscar en libro"
           >
             <Search className="h-4 w-4" />
@@ -93,7 +105,7 @@ export function ReaderChrome({
           <button
             type="button"
             onClick={onAddBookmark}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-fg"
+            className="btn-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-fg"
             aria-label="Añadir marcador"
           >
             <Bookmark className="h-4 w-4" />
@@ -101,13 +113,20 @@ export function ReaderChrome({
         </div>
       </header>
 
-      <footer className="fixed bottom-0 left-0 right-0 z-40 border-t border-line bg-elevated safe-bottom">
-        <div className="space-y-2 px-4 pt-3 pb-2">
-          <div className="flex items-center justify-between text-[11px] text-muted">
+      {/* Smooth sliding bottom bar */}
+      <footer
+        className={`fixed bottom-0 left-0 right-0 z-40 border-t border-line bg-elevated/95 backdrop-blur-md transition-all duration-200 ease-out safe-bottom ${
+          visible
+            ? "translate-y-0 opacity-100"
+            : "pointer-events-none translate-y-full opacity-0"
+        }`}
+      >
+        <div className="space-y-2.5 px-5 pt-3.5 pb-2.5">
+          <div className="tabular-nums flex items-center justify-between text-[11px] text-muted">
             <span>
-              Cap. {chapterIndex + 1} / {totalChapters}
+              Capítulo {chapterIndex + 1} de {totalChapters}
             </span>
-            <span>
+            <span className="font-medium text-fg">
               Pág. {pageIndex + 1} / {pageCount} · {Math.round(progress * 100)}%
             </span>
           </div>
@@ -117,32 +136,32 @@ export function ReaderChrome({
             max={Math.max(0, totalChapters - 1)}
             value={chapterIndex}
             onChange={(e) => onSeekChapter(Number(e.target.value))}
-            className="w-full accent-[var(--accent)]"
+            className="tomo-range w-full"
             aria-label="Cambiar capítulo"
           />
-          <div className="flex items-center justify-around pt-1">
+          <div className="grid grid-cols-3 gap-2 pt-0.5">
             <button
               type="button"
               onClick={onOpenToc}
-              className="flex flex-col items-center gap-1 px-3 py-1.5 text-[11px] text-fg"
+              className="flex flex-col items-center gap-1 rounded-xl py-2 text-[11px] font-medium text-fg transition-colors hover:bg-surface active:scale-95"
             >
-              <List className="h-5 w-5" />
+              <List className="h-4 w-4" />
               <span>Índice</span>
             </button>
             <button
               type="button"
               onClick={onOpenAnnotations}
-              className="flex flex-col items-center gap-1 px-3 py-1.5 text-[11px] text-fg"
+              className="flex flex-col items-center gap-1 rounded-xl py-2 text-[11px] font-medium text-fg transition-colors hover:bg-surface active:scale-95"
             >
-              <Highlighter className="h-5 w-5" />
+              <Highlighter className="h-4 w-4" />
               <span>Notas</span>
             </button>
             <button
               type="button"
               onClick={onOpenAppearance}
-              className="flex flex-col items-center gap-1 px-3 py-1.5 text-[11px] text-fg"
+              className="flex flex-col items-center gap-1 rounded-xl py-2 text-[11px] font-medium text-fg transition-colors hover:bg-surface active:scale-95"
             >
-              <Type className="h-5 w-5" />
+              <Type className="h-4 w-4" />
               <span>Apariencia</span>
             </button>
           </div>

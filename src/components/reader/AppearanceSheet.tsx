@@ -104,7 +104,7 @@ export function AppearanceSheet({
               step={1}
               value={settings.fontSizePx}
               onChange={(e) => onChange({ fontSizePx: Number(e.target.value) })}
-              className="w-full accent-[var(--accent)]"
+              className="tomo-range w-full"
             />
             <button
               type="button"
@@ -133,7 +133,7 @@ export function AppearanceSheet({
             step={0.1}
             value={settings.lineHeight}
             onChange={(e) => onChange({ lineHeight: Number(e.target.value) })}
-            className="w-full accent-[var(--accent)]"
+            className="tomo-range w-full"
           />
         </div>
 
@@ -153,7 +153,7 @@ export function AppearanceSheet({
             onChange={(e) =>
               onChange({ marginHorizontalPx: Number(e.target.value) })
             }
-            className="w-full accent-[var(--accent)]"
+            className="tomo-range w-full"
           />
         </div>
       </div>
