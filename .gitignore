@@ -1,0 +1,42 @@
+# Dependencies
+node_modules/
+dist/
+dist-ssr/
+
+# Rust / Tauri
+src-tauri/target/
+src-tauri/WixTools/
+*.rs.bk
+
+# Android builds
+src-tauri/gen/android/app/build/
+src-tauri/gen/android/build/
+src-tauri/gen/android/.gradle/
+src-tauri/gen/android/local.properties
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# Environment & IDE
+.env
+.env.*
+!.env.example
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+
+# Local temp files
+*.part
+*.sqlite
+*.db
+*.db-wal
+*.db-shm

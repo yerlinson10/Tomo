@@ -1,0 +1,26 @@
+[workspace]
+resolver = "2"
+members = [".", "tomo-core"]
+
+[package]
+name = "tomo"
+version = "0.1.0"
+edition = "2021"
+description = "Mobile-first offline book reader"
+
+[lib]
+name = "tomo_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tomo-core = { path = "tomo-core" }
+tauri = { version = "2", features = ["protocol-asset"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-fs = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "fs", "sync"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+uuid = { version = "1", features = ["v4"] }

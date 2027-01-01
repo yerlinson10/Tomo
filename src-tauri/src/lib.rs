@@ -1,0 +1,38 @@
+use std::sync::Mutex;
+use tauri::Manager;
+use tomo_core::db::Database;
+use tomo_core::models::AppPaths;
+
+pub struct AppState {
+    pub db: Mutex<Database>,
+    pub paths: AppPaths,
+    pub pending_external_uri: Mutex<Option<String>>,
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_fs::init())
+        .setup(|app| {
+            let app_data_dir = app
+                .path()
+                .app_data_dir()
+                .map_err(|e| format!("Failed to resolve app_data_dir: {e}"))?;
+            let paths = AppPaths::from_root(app_data_dir);
+            paths
+                .ensure_dirs()
+                .map_err(|e| format!("Failed to initialize app dirs: {e}"))?;
+            let db = Database::open(&paths.db_path)
+                .map_err(|e| format!("Failed to open SQLite database: {e}"))?;
+
+            app.manage(AppState {
+                db: Mutex::new(db),
+                paths,
+                pending_external_uri: Mutex::new(None),
+            });
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("error while running Tomo application");
+}

@@ -1,0 +1,236 @@
+use crate::error::{AppError, AppResult};
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum BookFormat {
+    Epub,
+    Txt,
+    Md,
+    Docx,
+    Pdf,
+}
+
+impl BookFormat {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            BookFormat::Epub => "epub",
+            BookFormat::Txt => "txt",
+            BookFormat::Md => "md",
+            BookFormat::Docx => "docx",
+            BookFormat::Pdf => "pdf",
+        }
+    }
+
+    pub fn from_str_loose(s: &str) -> AppResult<Self> {
+        match s.trim().trim_start_matches('.').to_ascii_lowercase().as_str() {
+            "epub" => Ok(BookFormat::Epub),
+            "txt" | "text" => Ok(BookFormat::Txt),
+            "md" | "markdown" => Ok(BookFormat::Md),
+            "docx" => Ok(BookFormat::Docx),
+            "pdf" => Ok(BookFormat::Pdf),
+            other => Err(AppError::UnsupportedFormat(other.to_string())),
+        }
+    }
+
+    pub fn from_path(path: &Path) -> AppResult<Self> {
+        let ext = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .ok_or_else(|| AppError::UnsupportedFormat("missing extension".to_string()))?;
+        Self::from_str_loose(ext)
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BookSummary {
+    pub id: String,
+    pub title: String,
+    pub author: String,
+    pub format: BookFormat,
+    pub cover_path: Option<String>,
+    pub file_path: String,
+    pub total_chapters: i64,
+    pub current_chapter: i64,
+    pub current_offset: i64,
+    pub progress: f64,
+    pub is_favorite: bool,
+    pub added_at: i64,
+    pub last_read_at: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChapterMeta {
+    pub chapter_index: i64,
+    pub title: String,
+    pub char_count: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BookDetail {
+    pub book: BookSummary,
+    pub toc: Vec<ChapterMeta>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChapterContent {
+    pub book_id: String,
+    pub chapter_index: i64,
+    pub title: String,
+    pub content_html: String,
+    pub plain_text: String,
+    pub bookmarks: Vec<Bookmark>,
+    pub highlights: Vec<Highlight>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Bookmark {
+    pub id: String,
+    pub book_id: String,
+    pub chapter_index: i64,
+    pub char_offset: i64,
+    pub label: String,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Highlight {
+    pub id: String,
+    pub book_id: String,
+    pub chapter_index: i64,
+    pub start_offset: i64,
+    pub end_offset: i64,
+    pub selected_text: String,
+    pub color: String,
+    pub note: String,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BookAnnotations {
+    pub bookmarks: Vec<Bookmark>,
+    pub highlights: Vec<Highlight>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchHit {
+    pub book_id: String,
+    pub book_title: String,
+    pub chapter_index: i64,
+    pub chapter_title: String,
+    pub snippet: String,
+    pub match_offset: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteBook {
+    pub source_id: String,
+    pub title: String,
+    pub author: String,
+    pub cover_url: Option<String>,
+    pub download_url: String,
+    pub format: BookFormat,
+    pub language: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpdsCatalog {
+    pub id: String,
+    pub name: String,
+    pub url: String,
+    pub added_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpdsNavLink {
+    pub title: String,
+    pub url: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpdsFeedResult {
+    pub title: String,
+    pub books: Vec<RemoteBook>,
+    pub nav_links: Vec<OpdsNavLink>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GutendexSearchResult {
+    pub results: Vec<RemoteBook>,
+    pub has_next: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DownloadProgressEvent {
+    pub download_id: String,
+    pub title: String,
+    pub stage: String, // "downloading" | "processing" | "ready" | "error"
+    pub bytes_downloaded: u64,
+    pub total_bytes: Option<u64>,
+    pub book_id: Option<String>,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct AppPaths {
+    pub root: PathBuf,
+    pub db_path: PathBuf,
+    pub books_dir: PathBuf,
+    pub assets_dir: PathBuf,
+    pub pdf_cache_dir: PathBuf,
+}
+
+impl AppPaths {
+    pub fn from_root(root: PathBuf) -> Self {
+        let db_path = root.join("tomo.db");
+        let books_dir = root.join("books");
+        let assets_dir = root.join("assets");
+        let pdf_cache_dir = root.join("cache").join("pdf_pages");
+        Self {
+            root,
+            db_path,
+            books_dir,
+            assets_dir,
+            pdf_cache_dir,
+        }
+    }
+
+    pub fn ensure_dirs(&self) -> AppResult<()> {
+        std::fs::create_dir_all(&self.root)?;
+        std::fs::create_dir_all(&self.books_dir)?;
+        std::fs::create_dir_all(&self.assets_dir)?;
+        std::fs::create_dir_all(&self.pdf_cache_dir)?;
+        Ok(())
+    }
+
+    pub fn book_assets_dir(&self, book_id: &str) -> PathBuf {
+        self.assets_dir.join(book_id)
+    }
+
+    pub fn book_pdf_cache_dir(&self, book_id: &str) -> PathBuf {
+        self.pdf_cache_dir.join(book_id)
+    }
+}
+
+pub fn now_unix_ms() -> i64 {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}

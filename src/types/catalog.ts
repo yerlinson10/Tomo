@@ -1,0 +1,51 @@
+import type { BookFormat } from "./book";
+
+export interface RemoteBook {
+  sourceId: string;
+  title: string;
+  author: string;
+  coverUrl: string | null;
+  downloadUrl: string;
+  format: BookFormat;
+  language: string | null;
+}
+
+export interface OpdsCatalog {
+  id: string;
+  name: string;
+  url: string;
+  addedAt: number;
+}
+
+export interface OpdsNavLink {
+  title: string;
+  url: string;
+}
+
+export interface OpdsFeedResult {
+  title: string;
+  books: RemoteBook[];
+  navLinks: OpdsNavLink[];
+}
+
+export interface GutendexSearchResult {
+  results: RemoteBook[];
+  hasNext: boolean;
+}
+
+export type DownloadStage = "downloading" | "processing" | "ready" | "error";
+
+export interface DownloadProgressEvent {
+  downloadId: string;
+  title: string;
+  stage: DownloadStage;
+  bytesDownloaded: number;
+  totalBytes: number | null;
+  bookId: string | null;
+  error: string | null;
+}
+
+export interface ExternalFileEvent {
+  uri: string;
+  fileName?: string | null;
+}
