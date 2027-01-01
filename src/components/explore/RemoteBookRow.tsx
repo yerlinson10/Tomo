@@ -1,3 +1,4 @@
+import { motion } from "framer-motion";
 import { Check, Download, Loader2 } from "lucide-react";
 import type { DownloadStage, RemoteBook } from "../../types/catalog";
 import { BookCover } from "../library/BookCard";
@@ -26,7 +27,11 @@ export function RemoteBookRow({
   const isReady = downloadStage === "ready";
 
   return (
-    <div className="flex items-center gap-3.5 border-b border-line py-3.5">
+    <motion.div
+      whileTap={{ scale: 0.99 }}
+      transition={{ type: "spring", stiffness: 450, damping: 32 }}
+      className="card-tactile my-2.5 flex items-center gap-3.5 rounded-2xl p-3"
+    >
       <button
         type="button"
         onClick={() => onSelect(book)}
@@ -86,6 +91,6 @@ export function RemoteBookRow({
           <Download className="h-4 w-4" />
         )}
       </button>
-    </div>
+    </motion.div>
   );
 }

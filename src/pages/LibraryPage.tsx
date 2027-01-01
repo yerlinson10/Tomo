@@ -2,6 +2,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import {
   ArrowRight,
   BookMarked,
+  Flame,
   Heart,
   LayoutGrid,
   List,
@@ -17,7 +18,9 @@ import { BottomSheet } from "../components/layout/BottomSheet";
 import { BookCover } from "../components/library/BookCard";
 import { DownloadBanner } from "../components/library/DownloadBanner";
 import { LibraryGrid } from "../components/library/LibraryGrid";
+import { GoalRing } from "../components/progress/GoalRing";
 import { useLibrary } from "../hooks/useLibrary";
+import type { useReadingStats } from "../hooks/useReadingStats";
 import { api } from "../lib/ipc";
 import { SnippetText } from "../lib/snippet";
 import type { BookSummary, SearchHit } from "../types/book";
@@ -25,11 +28,13 @@ import type { DownloadProgressEvent } from "../types/catalog";
 import type { ReaderTheme } from "../types/settings";
 
 type LibraryFilter = "all" | "favorites" | "epub" | "pdf";
+type StatsSummary = ReturnType<typeof useReadingStats>["summary"];
 
 interface LibraryPageProps {
   downloads: DownloadProgressEvent[];
   refreshToken: number;
   theme: ReaderTheme;
+  statsSummary: StatsSummary;
   onCycleTheme: () => void;
   onDismissDownload: (id: string) => void;
   onOpenBook: (
@@ -37,16 +42,28 @@ interface LibraryPageProps {
     jump?: { chapterIndex: number; charOffset: number }
   ) => void;
   onGoExplore: () => void;
+  onGoProgress: () => void;
+  onBooksLoaded?: (books: BookSummary[]) => void;
+}
+
+function getGreeting(): string {
+  const h = new Date().getHours();
+  if (h < 12) return "Buenos días";
+  if (h < 19) return "Buenas tardes";
+  return "Buenas noches";
 }
 
 export function LibraryPage({
   downloads,
   refreshToken,
   theme,
+  statsSummary,
   onCycleTheme,
   onDismissDownload,
   onOpenBook,
   onGoExplore,
+  onGoProgress,
+  onBooksLoaded,
 }: LibraryPageProps) {
   const [filter, setFilter] = useState<LibraryFilter>("all");
   const [layout, setLayout] = useState<"list" | "grid">("list");
@@ -63,6 +80,10 @@ export function LibraryPage({
   useEffect(() => {
     if (refreshToken > 0) void refresh();
   }, [refreshToken, refresh]);
+
+  useEffect(() => {
+    onBooksLoaded?.(books);
+  }, [books, onBooksLoaded]);
 
   useEffect(() => {
     const q = searchQuery.trim();
@@ -130,15 +151,22 @@ export function LibraryPage({
       <header className="safe-top border-b border-line bg-app/95 px-4 pb-3 pt-4 backdrop-blur-sm">
         <div className="mx-auto flex max-w-2xl items-center justify-between gap-2">
           <div>
-            <h1 className="font-editorial text-2xl font-bold tracking-tight text-fg">
-              Tomo
-            </h1>
-            <p className="text-[11px] text-muted">
-              {books.length} {books.length === 1 ? "libro" : "libros"} en tu estantería
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-brand">
+              {getGreeting()}
             </p>
+            <h1 className="text-2xl font-bold tracking-tight text-fg">Tomo</h1>
           </div>
 
           <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={onGoProgress}
+              className="bg-streak-soft flex h-9 items-center gap-1 rounded-full px-2.5 text-xs font-bold transition-transform active:scale-95"
+              aria-label="Ver racha de lectura"
+            >
+              <Flame className="h-3.5 w-3.5" />
+              <span className="tabular-nums">{statsSummary.streak}</span>
+            </button>
             <button
               type="button"
               onClick={onCycleTheme}
@@ -281,14 +309,25 @@ export function LibraryPage({
           ) : (
             <>
               {continueBook && books.length > 0 && (
-                <section className="mt-4 mb-3 rounded-2xl border border-line bg-elevated p-4">
+                <section className="card-tactile mt-4 mb-3 rounded-3xl p-4">
                   <div className="mb-3 flex items-center justify-between">
-                    <span className="rounded-full bg-brand-soft px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider">
-                      {continueBook.lastReadAt ? "Continuar leyendo" : "Recién añadido"}
+                    <span className="rounded-full bg-brand-soft px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider">
+                      {continueBook.lastReadAt ? "Continuar leyendo" : "Listo para empezar"}
                     </span>
-                    <span className="tabular-nums text-[11px] font-semibold text-muted">
-                      {Math.round(continueBook.progress * 100)}%
-                    </span>
+                    <button
+                      type="button"
+                      onClick={onGoProgress}
+                      className="flex items-center gap-1.5 text-[11px] font-semibold text-muted hover:text-fg"
+                    >
+                      <GoalRing
+                        progress={statsSummary.goalProgress}
+                        size={22}
+                        strokeWidth={3}
+                      />
+                      <span className="tabular-nums">
+                        {statsSummary.todayMinutes}/{statsSummary.dailyGoalMinutes}m hoy
+                      </span>
+                    </button>
                   </div>
                   <button
                     type="button"

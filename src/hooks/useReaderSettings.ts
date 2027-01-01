@@ -30,8 +30,8 @@ export function useReaderSettings() {
         settings.theme === "oled"
           ? "#000000"
           : settings.theme === "sepia"
-          ? "#F4EDD9"
-          : "#F9F9F8"
+          ? "#F2E7CF"
+          : "#F6F3EC"
       );
     }
   }, [settings]);

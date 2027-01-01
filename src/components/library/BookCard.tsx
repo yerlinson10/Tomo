@@ -1,14 +1,15 @@
+import { motion } from "framer-motion";
 import { Heart, MoreVertical } from "lucide-react";
 import { resolveLocalAssetUrl } from "../../lib/ipc";
 import type { BookSummary } from "../../types/book";
 
 const COVER_TONES = [
-  { bg: "#2B3A42", fg: "#F4F1EA" },
-  { bg: "#3F322A", fg: "#F7F2E8" },
-  { bg: "#2E3B2F", fg: "#F1F4EE" },
-  { bg: "#3C2A3E", fg: "#F5EEF6" },
-  { bg: "#4A2E2B", fg: "#FAF0EE" },
-  { bg: "#23272A", fg: "#F2F2F0" },
+  { bg: "#1E4D3E", fg: "#F3F7F4" },
+  { bg: "#2B3D54", fg: "#F2F5FA" },
+  { bg: "#4D332B", fg: "#FAF3F0" },
+  { bg: "#3B3154", fg: "#F6F3FA" },
+  { bg: "#4A4326", fg: "#FAF8EE" },
+  { bg: "#232B2E", fg: "#F2F5F5" },
 ];
 
 export function getBookTone(seed: string) {
@@ -45,13 +46,16 @@ export function BookCover({
 
   return (
     <div
-      className={`relative shrink-0 overflow-hidden rounded-md border border-line ${sizeClass}`}
-      style={coverUrl ? undefined : { backgroundColor: tone.bg, color: tone.fg }}
+      className={`relative shrink-0 overflow-hidden rounded-lg border border-black/10 ${sizeClass}`}
+      style={{
+        ...(coverUrl ? undefined : { backgroundColor: tone.bg, color: tone.fg }),
+        boxShadow: "0 4px 12px rgba(0, 0, 0, 0.12), inset -2px 0 0 rgba(255,255,255,0.18)",
+      }}
     >
-      {/* Subtle book spine crease on the left edge */}
+      {/* Physical book spine crease */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-y-0 left-0 z-10 w-1.5 border-r border-black/15 bg-gradient-to-r from-black/15 to-transparent"
+        className="pointer-events-none absolute inset-y-0 left-0 z-10 w-2 border-r border-black/20 bg-black/15"
       />
       {coverUrl ? (
         <img
@@ -61,19 +65,18 @@ export function BookCover({
           loading="lazy"
         />
       ) : (
-        <div className="flex h-full w-full flex-col justify-between p-2">
-          <div className="flex items-center justify-between">
-            <span className="h-full w-0.5 bg-current opacity-20" />
-            <span className="rounded border border-current/30 px-1 py-0.5 text-[8px] font-semibold uppercase tracking-wider opacity-85">
+        <div className="flex h-full w-full flex-col justify-between p-2 pl-3">
+          <div className="flex justify-end">
+            <span className="rounded bg-black/25 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider">
               {format}
             </span>
           </div>
           <div className="space-y-0.5">
-            <p className="line-clamp-3 font-serif text-[11px] font-semibold leading-tight">
+            <p className="line-clamp-3 text-[11px] font-bold leading-tight">
               {title}
             </p>
             {author && (
-              <p className="line-clamp-1 text-[9px] opacity-70">{author}</p>
+              <p className="line-clamp-1 text-[9px] opacity-75">{author}</p>
             )}
           </div>
         </div>
@@ -101,11 +104,16 @@ export function BookCard({
 
   if (layout === "grid") {
     return (
-      <article className="flex flex-col">
+      <motion.article
+        layout
+        whileTap={{ scale: 0.97 }}
+        transition={{ type: "spring", stiffness: 420, damping: 30 }}
+        className="flex flex-col"
+      >
         <button
           type="button"
           onClick={() => onOpen(book.id)}
-          className="group text-left active:opacity-80"
+          className="group text-left"
         >
           <div className="relative">
             <BookCover
@@ -116,12 +124,12 @@ export function BookCard({
               size="grid"
             />
             {pct > 0 && (
-              <span className="tabular-nums absolute bottom-1.5 right-1.5 rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-medium text-white">
+              <span className="tabular-nums absolute bottom-2 right-2 rounded-full bg-black/75 px-2 py-0.5 text-[10px] font-semibold text-white">
                 {pct}%
               </span>
             )}
           </div>
-          <h3 className="font-editorial mt-2 line-clamp-2 text-[13px] font-semibold leading-snug text-fg">
+          <h3 className="mt-2 line-clamp-2 text-[13px] font-semibold leading-snug text-fg">
             {book.title}
           </h3>
           <p className="mt-0.5 truncate text-[11px] text-muted">
@@ -130,7 +138,7 @@ export function BookCard({
         </button>
 
         <div className="mt-2 flex items-center justify-between">
-          <div className="h-1 flex-1 overflow-hidden rounded-full bg-surface">
+          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface">
             <div
               className="h-full rounded-full bg-brand transition-all duration-300"
               style={{ width: `${pct}%` }}
@@ -162,16 +170,21 @@ export function BookCard({
             </button>
           </div>
         </div>
-      </article>
+      </motion.article>
     );
   }
 
   return (
-    <article className="flex items-center gap-3.5 border-b border-line py-3.5">
+    <motion.article
+      layout
+      whileTap={{ scale: 0.99 }}
+      transition={{ type: "spring", stiffness: 450, damping: 32 }}
+      className="card-tactile my-2.5 flex items-center gap-3.5 rounded-2xl p-3"
+    >
       <button
         type="button"
         onClick={() => onOpen(book.id)}
-        className="flex min-w-0 flex-1 items-stretch gap-3.5 text-left active:opacity-80"
+        className="flex min-w-0 flex-1 items-stretch gap-3.5 text-left"
       >
         <BookCover
           title={book.title}
@@ -182,7 +195,7 @@ export function BookCard({
         />
         <div className="flex min-w-0 flex-1 flex-col justify-between py-0.5">
           <div>
-            <h3 className="font-editorial line-clamp-2 text-[15px] font-semibold leading-snug text-fg">
+            <h3 className="line-clamp-2 text-[15px] font-semibold leading-snug text-fg">
               {book.title}
             </h3>
             <p className="mt-0.5 truncate text-xs text-muted">
@@ -195,9 +208,9 @@ export function BookCard({
               <span className="uppercase tracking-wide">
                 {book.format} · {book.totalChapters} cap.
               </span>
-              <span className="font-medium text-fg">{pct}%</span>
+              <span className="font-semibold text-brand">{pct}%</span>
             </div>
-            <div className="h-1 w-full overflow-hidden rounded-full bg-surface">
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface">
               <div
                 className="h-full rounded-full bg-brand transition-all duration-300"
                 style={{ width: `${pct}%` }}
@@ -232,6 +245,6 @@ export function BookCard({
           <MoreVertical className="h-4 w-4" />
         </button>
       </div>
-    </article>
+    </motion.article>
   );
 }

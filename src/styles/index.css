@@ -114,6 +114,21 @@
   color: var(--brand);
 }
 
+.text-streak {
+  color: var(--streak);
+}
+
+.bg-streak-soft {
+  background-color: var(--streak-soft);
+  color: var(--streak);
+}
+
+.card-tactile {
+  background-color: var(--surface-elevated);
+  border: 1px solid var(--border);
+  box-shadow: var(--card-shadow);
+}
+
 /* Tactile button utilities */
 .btn-primary {
   background-color: var(--brand);

@@ -19,6 +19,7 @@ interface ReaderPageProps {
   initialJump?: { chapterIndex: number; charOffset: number } | null;
   settings: ReaderSettings;
   onUpdateSettings: (patch: Partial<ReaderSettings>) => void;
+  onReadingActivity?: (deltaMinutes: number, deltaPages: number) => void;
   onClose: () => void;
 }
 
@@ -27,6 +28,7 @@ export function ReaderPage({
   initialJump,
   settings,
   onUpdateSettings,
+  onReadingActivity,
   onClose,
 }: ReaderPageProps) {
   const [detail, setDetail] = useState<BookDetail | null>(null);
@@ -59,11 +61,23 @@ export function ReaderPage({
   });
   const [jumpRequest, setJumpRequest] = useState<{ id: number; charOffset: number } | null>(null);
   const saveTimerRef = useRef<number | null>(null);
+  const lastTrackedPageRef = useRef<string | null>(null);
   const pendingSaveRef = useRef<{
     chapterIndex: number;
     charOffset: number;
     progress: number;
   } | null>(null);
+
+  // Track active reading time every 30 seconds while reader is open
+  useEffect(() => {
+    if (!onReadingActivity) return;
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        onReadingActivity(0.5, 0);
+      }
+    }, 30_000);
+    return () => window.clearInterval(interval);
+  }, [onReadingActivity]);
 
   const flushPendingProgress = useCallback(() => {
     if (saveTimerRef.current !== null) {
@@ -194,10 +208,15 @@ export function ReaderPage({
   const handlePageChange = useCallback(
     (info: { pageIndex: number; pageCount: number; charOffset: number; pdfPage: number }) => {
       setPageInfo(info);
+      const pageKey = `${chapterIndex}:${info.pageIndex}`;
+      if (lastTrackedPageRef.current && lastTrackedPageRef.current !== pageKey) {
+        onReadingActivity?.(0, 1);
+      }
+      lastTrackedPageRef.current = pageKey;
       const prog = computeProgress(chapterIndex, info.pageIndex, info.pageCount);
       scheduleSave(chapterIndex, info.charOffset, prog);
     },
-    [chapterIndex, computeProgress, scheduleSave]
+    [chapterIndex, computeProgress, scheduleSave, onReadingActivity]
   );
 
   const goToChapter = useCallback(

@@ -1,12 +1,16 @@
-import { useCallback, useEffect, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { BottomNav, type AppTab } from "./components/layout/BottomNav";
 import { useDownloads } from "./hooks/useDownloads";
 import { useReaderSettings } from "./hooks/useReaderSettings";
+import { useReadingStats } from "./hooks/useReadingStats";
 import { dispatchBackPress } from "./lib/backNavigation";
 import { api, events } from "./lib/ipc";
 import { ExplorePage } from "./pages/ExplorePage";
 import { LibraryPage } from "./pages/LibraryPage";
+import { ProgressPage } from "./pages/ProgressPage";
 import { ReaderPage } from "./pages/ReaderPage";
+import type { BookSummary } from "./types/book";
 
 declare global {
   interface Window {
@@ -23,7 +27,10 @@ export default function App() {
     charOffset: number;
   } | null>(null);
   const [libraryRefreshToken, setLibraryRefreshToken] = useState(0);
+  const [knownBooks, setKnownBooks] = useState<BookSummary[]>([]);
+
   const { settings, updateSettings } = useReaderSettings();
+  const { summary, recordReadingActivity, setDailyGoalMinutes } = useReadingStats();
 
   const handleBookReady = useCallback(() => {
     setLibraryRefreshToken((n) => n + 1);
@@ -107,29 +114,30 @@ export default function App() {
     updateSettings({ theme: next });
   }, [settings.theme, updateSettings]);
 
-  if (openBookId) {
-    return (
-      <ReaderPage
-        bookId={openBookId}
-        initialJump={initialJump}
-        settings={settings}
-        onUpdateSettings={updateSettings}
-        onClose={() => {
-          setOpenBookId(null);
-          setInitialJump(null);
-          setLibraryRefreshToken((n) => n + 1);
-        }}
-      />
-    );
-  }
+  const finishedBooksCount = useMemo(
+    () => knownBooks.filter((b) => b.progress >= 0.96).length,
+    [knownBooks]
+  );
+
+  const handleStartReadingFromProgress = useCallback(() => {
+    const recent = knownBooks.find((b) => b.lastReadAt !== null) ?? knownBooks[0];
+    if (recent) {
+      setInitialJump(null);
+      setOpenBookId(recent.id);
+    } else {
+      setActiveTab("explore");
+    }
+  }, [knownBooks]);
 
   return (
-    <div className="relative flex h-full flex-col bg-app text-fg">
+    <div className="relative flex h-full flex-col overflow-hidden bg-app text-fg">
+      {/* Keep main tabs mounted so scroll & search state persist instantaneously */}
       <div className={activeTab === "library" ? "h-full" : "hidden"}>
         <LibraryPage
           downloads={downloads}
           refreshToken={libraryRefreshToken}
           theme={settings.theme}
+          statsSummary={summary}
           onCycleTheme={cycleTheme}
           onDismissDownload={dismiss}
           onOpenBook={(id, jump) => {
@@ -137,8 +145,11 @@ export default function App() {
             setOpenBookId(id);
           }}
           onGoExplore={() => setActiveTab("explore")}
+          onGoProgress={() => setActiveTab("progress")}
+          onBooksLoaded={setKnownBooks}
         />
       </div>
+
       <div className={activeTab === "explore" ? "h-full" : "hidden"}>
         <ExplorePage
           downloads={downloads}
@@ -157,7 +168,49 @@ export default function App() {
           }}
         />
       </div>
-      <BottomNav activeTab={activeTab} onSelect={setActiveTab} />
+
+      <div className={activeTab === "progress" ? "h-full" : "hidden"}>
+        <ProgressPage
+          summary={summary}
+          booksCount={knownBooks.length}
+          finishedBooksCount={finishedBooksCount}
+          onChangeGoal={setDailyGoalMinutes}
+          onStartReading={handleStartReadingFromProgress}
+        />
+      </div>
+
+      <BottomNav
+        activeTab={activeTab}
+        streak={summary.streak}
+        onSelect={setActiveTab}
+      />
+
+      {/* Fluid spring overlay transition when opening/closing the Reader */}
+      <AnimatePresence>
+        {openBookId && (
+          <motion.div
+            key={openBookId}
+            initial={{ opacity: 0, y: 18, scale: 0.99 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 20, scale: 0.99 }}
+            transition={{ type: "spring", stiffness: 360, damping: 34 }}
+            className="fixed inset-0 z-40 bg-app"
+          >
+            <ReaderPage
+              bookId={openBookId}
+              initialJump={initialJump}
+              settings={settings}
+              onUpdateSettings={updateSettings}
+              onReadingActivity={recordReadingActivity}
+              onClose={() => {
+                setOpenBookId(null);
+                setInitialJump(null);
+                setLibraryRefreshToken((n) => n + 1);
+              }}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
