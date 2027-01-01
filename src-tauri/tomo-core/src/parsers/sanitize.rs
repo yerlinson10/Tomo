@@ -176,4 +176,12 @@ mod tests {
         assert!(plain.contains("Tom & Jerry"));
         assert!(plain.contains("1 < 2"));
     }
+
+    #[test]
+    fn preserves_file_url_for_windows_paths() {
+        let html = r#"<img src="file:///C:/Users/demo/assets/img_0.png" alt="ok">"#;
+        let (clean, _) = build_chapter_html_and_text(html);
+        assert!(clean.contains("img_0.png"));
+        assert!(clean.contains("file:///C:/Users/demo/assets/img_0.png"));
+    }
 }

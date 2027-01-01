@@ -26,10 +26,18 @@ export function resolveLocalAssetUrl(path: string | null | undefined): string | 
   ) {
     return path;
   }
+  let localPath = path;
+  if (localPath.startsWith("file:///")) {
+    const rest = localPath.slice("file:///".length);
+    // Windows drive path (file:///C:/...) vs Unix absolute path (file:///data/...)
+    localPath = /^[A-Za-z]:/.test(rest) ? rest : `/${rest}`;
+  } else if (localPath.startsWith("file://")) {
+    localPath = localPath.slice("file://".length);
+  }
   try {
-    return convertFileSrc(path);
+    return convertFileSrc(localPath);
   } catch {
-    return path;
+    return localPath;
   }
 }
 

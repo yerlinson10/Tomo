@@ -1,6 +1,6 @@
 use crate::error::{AppError, AppResult};
 use crate::parsers::sanitize::build_chapter_html_and_text;
-use crate::parsers::{ParsedBook, ParsedChapter};
+use crate::parsers::{local_path_to_file_url, ParsedBook, ParsedChapter};
 use quick_xml::events::Event;
 use quick_xml::Reader;
 use std::collections::HashMap;
@@ -442,7 +442,7 @@ fn rewrite_single_img_tag(
     if let Some(local_path) = extracted_images.get(&zip_path) {
         let mut rebuilt = String::with_capacity(tag.len() + 64);
         rebuilt.push_str(&tag[..val_start + 1]);
-        rebuilt.push_str(&local_path.to_string_lossy());
+        rebuilt.push_str(&local_path_to_file_url(local_path));
         rebuilt.push_str(&tag[val_start + 1 + val_end_rel..]);
         rebuilt
     } else {

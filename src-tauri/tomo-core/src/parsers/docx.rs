@@ -1,6 +1,6 @@
 use crate::error::{AppError, AppResult};
 use crate::parsers::sanitize::{build_chapter_html_and_text, escape_html};
-use crate::parsers::{ParsedBook, ParsedChapter};
+use crate::parsers::{local_path_to_file_url, ParsedBook, ParsedChapter};
 use quick_xml::events::Event;
 use quick_xml::Reader;
 use std::collections::HashMap;
@@ -197,7 +197,7 @@ pub fn parse_docx_file(
                                         if let Some(local) = media_paths.get(&norm) {
                                             p_html.push_str(&format!(
                                                 r#"<img src="{}" alt="Imagen"/>"#,
-                                                escape_html(&local.to_string_lossy())
+                                                escape_html(&local_path_to_file_url(local))
                                             ));
                                         }
                                     }
@@ -237,7 +237,7 @@ pub fn parse_docx_file(
                                         if let Some(local) = media_paths.get(&norm) {
                                             p_html.push_str(&format!(
                                                 r#"<img src="{}" alt="Imagen"/>"#,
-                                                escape_html(&local.to_string_lossy())
+                                                escape_html(&local_path_to_file_url(local))
                                             ));
                                         }
                                     }

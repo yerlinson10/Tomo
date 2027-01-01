@@ -54,3 +54,15 @@ pub(crate) fn fallback_title_from_filename(name: &str) -> String {
         trimmed
     }
 }
+
+/// Converts a local filesystem path into a `file://` URL with forward slashes
+/// so HTML sanitizers (`ammonia`) do not treat Windows drive letters (`C:\`)
+/// as disallowed URL schemes.
+pub(crate) fn local_path_to_file_url(path: &Path) -> String {
+    let normalized = path.to_string_lossy().replace('\\', "/");
+    if normalized.starts_with('/') {
+        format!("file://{normalized}")
+    } else {
+        format!("file:///{normalized}")
+    }
+}

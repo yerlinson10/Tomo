@@ -1,4 +1,5 @@
 use crate::error::{AppError, AppResult};
+use crate::parsers::local_path_to_file_url;
 use crate::parsers::pdf::{ExtractedImage, ExtractedPage, PdfExtractor, TextSpan};
 use crate::parsers::sanitize::escape_html;
 use lopdf::content::Content;
@@ -137,7 +138,7 @@ fn extract_page_images(
             let path = assets_dir.join(format!("pdf_p{page_number}_{safe}.jpg"));
             if std::fs::write(&path, &stream.content).is_ok() {
                 images.push(ExtractedImage {
-                    file_path: path.to_string_lossy().into_owned(),
+                    file_path: local_path_to_file_url(&path),
                     y: 0.0,
                     alt: format!("Imagen página {page_number}"),
                 });
