@@ -87,6 +87,16 @@ rust {
 }
 
 dependencies {
+    val sherpaAar = file("libs/sherpa-onnx-1.13.8.aar")
+    if (!sherpaAar.exists()) {
+        sherpaAar.parentFile.mkdirs()
+        val url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-static-link-onnxruntime-1.13.8.aar"
+        println("Downloading Sherpa-ONNX Android AAR from $url ...")
+        java.net.URI(url).toURL().openStream().use { input ->
+            sherpaAar.outputStream().use { output -> input.copyTo(output) }
+        }
+    }
+    implementation(files("libs/sherpa-onnx-1.13.8.aar"))
     implementation("androidx.webkit:webkit:1.14.0")
     implementation("androidx.appcompat:appcompat:1.7.1")
     implementation("androidx.activity:activity-ktx:1.10.1")

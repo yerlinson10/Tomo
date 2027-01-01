@@ -22,7 +22,7 @@ export function clearHighlightMarks(root: HTMLElement): void {
 }
 
 export function clearTtsMarks(root: HTMLElement): void {
-  unwrapMarks(root, "mark[data-tts-paragraph], mark[data-tts-word]");
+  unwrapMarks(root, "mark[data-tts-paragraph]");
 }
 
 interface TextSegment {
@@ -147,19 +147,11 @@ function wrapOffsetRange(
 
 export function applyTtsMarks(
   root: HTMLElement,
-  range: {
-    paragraphStart: number;
-    paragraphEnd: number;
-    wordStart: number;
-    wordEnd: number;
-  } | null
+  range: { start: number; end: number } | null
 ) {
   clearTtsMarks(root);
   if (!range) return;
-  wrapOffsetRange(root, range.paragraphStart, range.paragraphEnd, {
+  wrapOffsetRange(root, range.start, range.end, {
     "data-tts-paragraph": "1",
-  });
-  wrapOffsetRange(root, range.wordStart, range.wordEnd, {
-    "data-tts-word": "1",
   });
 }

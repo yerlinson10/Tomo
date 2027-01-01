@@ -73,6 +73,21 @@ jobs:
             echo "No custom ANDROID_KEYSTORE_BASE64 secret configured; using debug signing config."
           fi
 
+      - name: Cache Sherpa-ONNX Android AAR
+        uses: actions/cache@v4
+        with:
+          path: src-tauri/gen/android/app/libs/sherpa-onnx-1.13.8.aar
+          key: sherpa-onnx-static-link-onnxruntime-1.13.8
+
+      - name: Download Sherpa-ONNX Android AAR
+        run: |
+          AAR_PATH="src-tauri/gen/android/app/libs/sherpa-onnx-1.13.8.aar"
+          if [ ! -f "$AAR_PATH" ]; then
+            mkdir -p "$(dirname "$AAR_PATH")"
+            curl -fL "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-static-link-onnxruntime-1.13.8.aar" -o "$AAR_PATH"
+          fi
+          ls -lh "$AAR_PATH"
+
       - name: Build signed Android APK
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}

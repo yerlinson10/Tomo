@@ -81,6 +81,9 @@ pub fn run() {
             commands::remote::fetch_opds_feed,
             commands::remote::download_remote_book,
             commands::remote::consume_pending_external_file,
+            commands::tts::list_tts_voices,
+            commands::tts::download_tts_voice,
+            commands::tts::delete_tts_voice,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Tomo application");

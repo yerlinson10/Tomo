@@ -1,11 +1,19 @@
+import type { TtsVoiceStatus } from "../types/book";
 import { nodePointToOffset } from "./offsets";
+
+export interface OfflineVoiceConfig {
+  modelPath: string;
+  tokensPath: string;
+  dataDir: string;
+}
 
 export interface SpeakOptions {
   rate?: number;
   voiceUri?: string;
   lang?: string;
+  offlineVoice?: OfflineVoiceConfig | null;
   onEnd?: () => void;
-  onBoundary?: (charIndex: number, charLength: number) => void;
+  onError?: (message: string) => void;
 }
 
 export interface TextParagraph {
@@ -14,7 +22,102 @@ export interface TextParagraph {
   text: string;
 }
 
+interface AndroidTtsBridge {
+  isAvailable(): boolean;
+  speakPiper(
+    requestId: number,
+    modelPath: string,
+    tokensPath: string,
+    dataDir: string,
+    text: string,
+    speed: number
+  ): void;
+  speakSystem(requestId: number, text: string, lang: string, speed: number): void;
+  stop(): void;
+  openSystemTtsSettings(): void;
+}
+
+interface NativeTtsEvent {
+  id: number;
+  type: "end" | "error";
+  message?: string;
+}
+
+declare global {
+  interface Window {
+    __TOMO_ANDROID_TTS__?: AndroidTtsBridge;
+    __TOMO_TTS_EVENT__?: (event: NativeTtsEvent) => void;
+  }
+}
+
 let speakGeneration = 0;
+let nativeSpeaking = false;
+let activeNativeCallbacks: {
+  id: number;
+  onEnd?: () => void;
+  onError?: (message: string) => void;
+} | null = null;
+
+function getAndroidBridge(): AndroidTtsBridge | null {
+  if (typeof window === "undefined") return null;
+  const bridge = window.__TOMO_ANDROID_TTS__;
+  if (!bridge) return null;
+  try {
+    return bridge.isAvailable() ? bridge : null;
+  } catch {
+    return bridge;
+  }
+}
+
+function ensureNativeEventListener() {
+  if (typeof window === "undefined") return;
+  window.__TOMO_TTS_EVENT__ = (event: NativeTtsEvent) => {
+    if (!event || !activeNativeCallbacks || event.id !== activeNativeCallbacks.id) {
+      return;
+    }
+    const cb = activeNativeCallbacks;
+    activeNativeCallbacks = null;
+    nativeSpeaking = false;
+    if (event.type === "error") {
+      cb.onError?.(event.message || "Error al reproducir voz");
+    } else {
+      cb.onEnd?.();
+    }
+  };
+}
+
+export function hasNativeAndroidTts(): boolean {
+  return getAndroidBridge() !== null;
+}
+
+export function openSystemTtsSettings(): void {
+  getAndroidBridge()?.openSystemTtsSettings();
+}
+
+export function resolveOfflineVoice(
+  voices: TtsVoiceStatus[],
+  preferredId: string
+): TtsVoiceStatus | null {
+  const installed = voices.filter(
+    (v) => v.installed && v.modelPath && v.tokensPath && v.dataDir
+  );
+  if (preferredId) {
+    const exact = installed.find((v) => v.id === preferredId);
+    if (exact) return exact;
+  }
+  return installed[0] ?? null;
+}
+
+export function toOfflineVoiceConfig(voice: TtsVoiceStatus | null): OfflineVoiceConfig | null {
+  if (!voice || !voice.installed || !voice.modelPath || !voice.tokensPath || !voice.dataDir) {
+    return null;
+  }
+  return {
+    modelPath: voice.modelPath,
+    tokensPath: voice.tokensPath,
+    dataDir: voice.dataDir,
+  };
+}
 
 export function listVoices(): SpeechSynthesisVoice[] {
   if (typeof window === "undefined" || !window.speechSynthesis) return [];
@@ -56,28 +159,80 @@ export function sortVoices(voices: SpeechSynthesisVoice[], lang: string): Speech
 }
 
 export function isSpeaking(): boolean {
+  if (nativeSpeaking) return true;
   if (typeof window === "undefined" || !window.speechSynthesis) return false;
   return window.speechSynthesis.speaking && !window.speechSynthesis.paused;
 }
 
 export function stopSpeaking() {
   speakGeneration += 1;
-  if (typeof window === "undefined" || !window.speechSynthesis) return;
-  window.speechSynthesis.cancel();
+  activeNativeCallbacks = null;
+  nativeSpeaking = false;
+  const bridge = getAndroidBridge();
+  if (bridge) {
+    try {
+      bridge.stop();
+    } catch {
+      // Ignore bridge shutdown edge cases
+    }
+  }
+  if (typeof window !== "undefined" && window.speechSynthesis) {
+    window.speechSynthesis.cancel();
+  }
 }
 
 export function speakText(text: string, options: SpeakOptions = {}) {
-  if (typeof window === "undefined" || !window.speechSynthesis) return;
   const spoken = text.replace(/\s+/g, " ").trim();
   if (!spoken) {
     options.onEnd?.();
     return;
   }
+
   const generation = ++speakGeneration;
+  const lang = options.lang || "es-ES";
+  const rate = options.rate ?? 1;
+  const bridge = getAndroidBridge();
+
+  if (bridge) {
+    ensureNativeEventListener();
+    activeNativeCallbacks = {
+      id: generation,
+      onEnd: () => {
+        if (generation === speakGeneration) options.onEnd?.();
+      },
+      onError: (msg) => {
+        if (generation === speakGeneration) options.onError?.(msg);
+      },
+    };
+    nativeSpeaking = true;
+    try {
+      if (options.offlineVoice) {
+        bridge.speakPiper(
+          generation,
+          options.offlineVoice.modelPath,
+          options.offlineVoice.tokensPath,
+          options.offlineVoice.dataDir,
+          spoken,
+          rate
+        );
+      } else {
+        bridge.speakSystem(generation, spoken, lang, rate);
+      }
+    } catch (e) {
+      activeNativeCallbacks = null;
+      nativeSpeaking = false;
+      options.onError?.(e instanceof Error ? e.message : String(e));
+    }
+    return;
+  }
+
+  if (typeof window === "undefined" || !window.speechSynthesis) {
+    options.onError?.("La síntesis de voz no está disponible en este dispositivo.");
+    return;
+  }
   window.speechSynthesis.cancel();
   const utterance = new SpeechSynthesisUtterance(spoken);
-  const lang = options.lang || "es-ES";
-  utterance.rate = options.rate ?? 1;
+  utterance.rate = rate;
   utterance.pitch = 1;
   utterance.lang = lang;
   const voice = pickBestVoice(window.speechSynthesis.getVoices(), lang, options.voiceUri);
@@ -85,10 +240,6 @@ export function speakText(text: string, options: SpeakOptions = {}) {
     utterance.voice = voice;
     utterance.lang = voice.lang || lang;
   }
-  utterance.onboundary = (event) => {
-    if (generation !== speakGeneration) return;
-    options.onBoundary?.(event.charIndex, event.charLength || 0);
-  };
   utterance.onend = () => {
     if (generation !== speakGeneration) return;
     options.onEnd?.();
@@ -164,34 +315,4 @@ export function paragraphIndexAt(paragraphs: TextParagraph[], offset: number): n
   if (found >= 0) return found;
   const next = paragraphs.findIndex((paragraph) => paragraph.start >= offset);
   return next >= 0 ? next : paragraphs.length - 1;
-}
-
-export function wordRangeAt(text: string, index: number): { start: number; length: number } {
-  if (!text) return { start: 0, length: 0 };
-  const safe = Math.max(0, Math.min(index, text.length - 1));
-  let start = safe;
-  while (start > 0 && /\S/.test(text[start - 1] ?? "")) start -= 1;
-  let end = safe;
-  while (end < text.length && /\S/.test(text[end] ?? "")) end += 1;
-  return { start, length: Math.max(1, end - start) };
-}
-
-export function collapsedIndexToSource(source: string, collapsedIndex: number): number {
-  if (collapsedIndex <= 0) {
-    const first = source.search(/\S/);
-    return first >= 0 ? first : 0;
-  }
-  let seen = 0;
-  let i = 0;
-  while (i < source.length && /\s/.test(source[i] ?? "")) i += 1;
-  while (i < source.length && seen < collapsedIndex) {
-    if (/\s/.test(source[i] ?? "")) {
-      while (i < source.length && /\s/.test(source[i] ?? "")) i += 1;
-      seen += 1;
-      continue;
-    }
-    i += 1;
-    seen += 1;
-  }
-  return Math.min(i, source.length);
 }

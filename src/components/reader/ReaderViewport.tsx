@@ -43,12 +43,7 @@ interface ReaderViewportProps {
   onDismissSelection?: () => void;
   selectionOpen?: boolean;
   bottomInsetPx?: number;
-  ttsRange?: {
-    paragraphStart: number;
-    paragraphEnd: number;
-    wordStart: number;
-    wordEnd: number;
-  } | null;
+  ttsRange?: { start: number; end: number } | null;
 }
 
 function rewriteAssetImages(html: string): string {
@@ -267,7 +262,7 @@ export function ReaderViewport({
     });
   }, [jumpRequest, reportCurrentState]);
 
-  // Keep the spoken word on screen when TTS reflows text onto the next page
+  // Keep the spoken paragraph on screen when TTS reflows text onto the next page
   useEffect(() => {
     if (!ttsRange) return;
     const vp = viewportRef.current;
@@ -279,13 +274,13 @@ export function ReaderViewport({
       const total = measureRealPageCount(contentRef.current, pw);
       const targetIdx = findPageForCharOffset(
         contentRef.current,
-        ttsRange.wordStart,
+        ttsRange.start,
         pw,
         total
       );
       setPageCount(total);
       if (targetIdx !== pageIndexRef.current) {
-        anchorOffsetRef.current = ttsRange.wordStart;
+        anchorOffsetRef.current = ttsRange.start;
         setPageIndex(targetIdx);
         requestAnimationFrame(() => reportCurrentState(targetIdx, total));
       }

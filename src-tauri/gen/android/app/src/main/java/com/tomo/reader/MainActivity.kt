@@ -13,10 +13,14 @@ import org.json.JSONObject
 class MainActivity : TauriActivity() {
   private var webViewRef: WebView? = null
   private var pendingExternalUri: String? = null
+  private var ttsBridge: OfflineTtsBridge? = null
 
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
     webViewRef = webView
+    val bridge = OfflineTtsBridge(this, webView)
+    ttsBridge = bridge
+    webView.addJavascriptInterface(bridge, "__TOMO_ANDROID_TTS__")
     pendingExternalUri?.let { uri ->
       dispatchExternalUriToWebView(uri)
     }
@@ -59,6 +63,12 @@ class MainActivity : TauriActivity() {
     super.onNewIntent(intent)
     setIntent(intent)
     captureIntent(intent)
+  }
+
+  override fun onDestroy() {
+    ttsBridge?.release()
+    ttsBridge = null
+    super.onDestroy()
   }
 
   private fun captureIntent(intent: Intent?) {

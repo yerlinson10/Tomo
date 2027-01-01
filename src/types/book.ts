@@ -55,6 +55,26 @@ export interface DictionaryPackStatus {
   downloadedAt: number | null;
 }
 
+export interface TtsVoiceStatus {
+  id: string;
+  label: string;
+  language: string;
+  quality: string;
+  sizeMb: number;
+  installed: boolean;
+  modelPath: string | null;
+  tokensPath: string | null;
+  dataDir: string | null;
+}
+
+export interface TtsVoiceDownloadEvent {
+  voiceId: string;
+  stage: "downloading" | "extracting" | "ready" | "error";
+  bytesDownloaded: number;
+  totalBytes: number | null;
+  error: string | null;
+}
+
 export interface ChapterMeta {
   chapterIndex: number;
   title: string;

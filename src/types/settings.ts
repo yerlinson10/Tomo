@@ -13,6 +13,7 @@ export interface AppSettings {
   dictionaryLanguage: string;
   ttsRate: number;
   ttsVoiceUri: string;
+  ttsOfflineVoiceId: string;
   ttsLang: string;
 }
 
@@ -20,6 +21,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   dictionaryLanguage: "es",
   ttsRate: 1,
   ttsVoiceUri: "",
+  ttsOfflineVoiceId: "",
   ttsLang: "es-ES",
 };
 

@@ -243,6 +243,30 @@ pub struct DownloadProgressEvent {
     pub error: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TtsVoiceStatus {
+    pub id: String,
+    pub label: String,
+    pub language: String,
+    pub quality: String,
+    pub size_mb: u32,
+    pub installed: bool,
+    pub model_path: Option<String>,
+    pub tokens_path: Option<String>,
+    pub data_dir: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TtsVoiceDownloadEvent {
+    pub voice_id: String,
+    pub stage: String, // "downloading" | "extracting" | "ready" | "error"
+    pub bytes_downloaded: u64,
+    pub total_bytes: Option<u64>,
+    pub error: Option<String>,
+}
+
 #[derive(Debug, Clone)]
 pub struct AppPaths {
     pub root: PathBuf,
@@ -251,6 +275,7 @@ pub struct AppPaths {
     pub assets_dir: PathBuf,
     pub pdf_cache_dir: PathBuf,
     pub dictionaries_dir: PathBuf,
+    pub voices_dir: PathBuf,
 }
 
 impl AppPaths {
@@ -260,6 +285,7 @@ impl AppPaths {
         let assets_dir = root.join("assets");
         let pdf_cache_dir = root.join("cache").join("pdf_pages");
         let dictionaries_dir = root.join("dictionaries");
+        let voices_dir = root.join("voices");
         Self {
             root,
             db_path,
@@ -267,6 +293,7 @@ impl AppPaths {
             assets_dir,
             pdf_cache_dir,
             dictionaries_dir,
+            voices_dir,
         }
     }
 
@@ -276,6 +303,7 @@ impl AppPaths {
         std::fs::create_dir_all(&self.assets_dir)?;
         std::fs::create_dir_all(&self.pdf_cache_dir)?;
         std::fs::create_dir_all(&self.dictionaries_dir)?;
+        std::fs::create_dir_all(&self.voices_dir)?;
         Ok(())
     }
 
@@ -285,6 +313,10 @@ impl AppPaths {
 
     pub fn book_pdf_cache_dir(&self, book_id: &str) -> PathBuf {
         self.pdf_cache_dir.join(book_id)
+    }
+
+    pub fn voice_dir(&self, voice_id: &str) -> PathBuf {
+        self.voices_dir.join(voice_id)
     }
 }
 

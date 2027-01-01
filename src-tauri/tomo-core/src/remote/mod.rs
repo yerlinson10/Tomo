@@ -3,6 +3,7 @@ pub mod downloader;
 pub mod gutendex;
 pub mod opds;
 pub mod openlibrary;
+pub mod tts_voices;
 
 use crate::error::AppResult;
 use crate::models::{GutendexSearchResult, RemoteBook};

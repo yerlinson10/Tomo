@@ -15,19 +15,19 @@ import { useAndroidBack } from "../hooks/useAndroidBack";
 import { useChapterCache } from "../hooks/useChapterCache";
 import { api } from "../lib/ipc";
 import {
-  collapsedIndexToSource,
   isSpeaking,
   listVoices,
   paragraphIndexAt,
   paragraphsFromDom,
+  resolveOfflineVoice,
   sortVoices,
   speakText,
   stopSpeaking,
-  wordRangeAt,
+  toOfflineVoiceConfig,
   type TextParagraph,
 } from "../lib/tts";
 import type { BookAnnotations, Highlight } from "../types/annotation";
-import type { BookDetail, DictionaryEntry } from "../types/book";
+import type { BookDetail, DictionaryEntry, TtsVoiceStatus } from "../types/book";
 import type { AppSettings, ReaderSettings } from "../types/settings";
 
 interface ReaderPageProps {
@@ -85,20 +85,13 @@ export function ReaderPage({
   const [ttsSettingsOpen, setTtsSettingsOpen] = useState(false);
   const [ttsLabel, setTtsLabel] = useState("Leyendo en voz alta");
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [offlineVoices, setOfflineVoices] = useState<TtsVoiceStatus[]>([]);
   const [toast, setToast] = useState<string | null>(null);
   const ttsParagraphsRef = useRef<TextParagraph[]>([]);
   const ttsIndexRef = useRef(0);
   const ttsActiveRef = useRef(false);
   const ttsPausedRef = useRef(false);
-  const ttsResumeOffsetRef = useRef(0);
-  const ttsBoundarySeenRef = useRef(false);
-  const ttsFallbackTimerRef = useRef<number | null>(null);
-  const [ttsRange, setTtsRange] = useState<{
-    paragraphStart: number;
-    paragraphEnd: number;
-    wordStart: number;
-    wordEnd: number;
-  } | null>(null);
+  const [ttsRange, setTtsRange] = useState<{ start: number; end: number } | null>(null);
   const [pageInfo, setPageInfo] = useState({
     pageIndex: 0,
     pageCount: 1,
@@ -142,23 +135,15 @@ export function ReaderPage({
     }
   }, [bookId]);
 
-  const clearTtsFallback = useCallback(() => {
-    if (ttsFallbackTimerRef.current !== null) {
-      window.clearInterval(ttsFallbackTimerRef.current);
-      ttsFallbackTimerRef.current = null;
-    }
-  }, []);
-
   const stopTts = useCallback(() => {
     stopSpeaking();
-    clearTtsFallback();
     ttsActiveRef.current = false;
     ttsPausedRef.current = false;
     setTtsActive(false);
     setTtsPaused(false);
     setTtsSettingsOpen(false);
     setTtsRange(null);
-  }, [clearTtsFallback]);
+  }, []);
 
   const handleCloseReader = useCallback(() => {
     stopTts();
@@ -306,102 +291,92 @@ export function ReaderPage({
     [totalChapters]
   );
 
+  const refreshOfflineVoices = useCallback(async () => {
+    try {
+      setOfflineVoices(await api.listTtsVoices());
+    } catch {
+      setOfflineVoices([]);
+    }
+  }, []);
+
   useEffect(() => {
     const syncVoices = () => setVoices(listVoices());
     syncVoices();
+    void refreshOfflineVoices();
     window.speechSynthesis?.addEventListener("voiceschanged", syncVoices);
     return () => window.speechSynthesis?.removeEventListener("voiceschanged", syncVoices);
-  }, []);
+  }, [refreshOfflineVoices]);
+
+  useEffect(() => {
+    if (ttsSettingsOpen) void refreshOfflineVoices();
+  }, [ttsSettingsOpen, refreshOfflineVoices]);
+
+  const activeOfflineVoice = resolveOfflineVoice(
+    offlineVoices,
+    appSettings.ttsOfflineVoiceId
+  );
 
   const speakOptions = useCallback(
-    (onEnd?: () => void) => ({
+    (onEnd?: () => void, onError?: (msg: string) => void) => ({
       rate: appSettings.ttsRate,
       voiceUri: appSettings.ttsVoiceUri,
       lang: appSettings.ttsLang,
+      offlineVoice: toOfflineVoiceConfig(activeOfflineVoice),
       onEnd,
+      onError,
     }),
-    [appSettings.ttsLang, appSettings.ttsRate, appSettings.ttsVoiceUri]
+    [activeOfflineVoice, appSettings.ttsLang, appSettings.ttsRate, appSettings.ttsVoiceUri]
   );
 
-  const markSpokenWord = useCallback((paragraph: TextParagraph, absoluteStart: number, length: number) => {
-    const wordStart = Math.max(paragraph.start, absoluteStart);
-    const wordEnd = Math.min(paragraph.end, wordStart + Math.max(1, length));
-    ttsResumeOffsetRef.current = wordStart;
-    setTtsRange({
-      paragraphStart: paragraph.start,
-      paragraphEnd: paragraph.end,
-      wordStart,
-      wordEnd,
-    });
-  }, []);
-
   const speakFrom = useCallback(
-    (index: number, fromOffset?: number) => {
+    (index: number) => {
       const paragraphs = ttsParagraphsRef.current;
       const paragraph = paragraphs[index];
       if (!paragraph || !chapter) {
         stopTts();
         return;
       }
-      const sliceStart = Math.max(paragraph.start, fromOffset ?? paragraph.start);
-      const slice = chapter.plainText.slice(sliceStart, paragraph.end);
-      if (!slice.trim()) {
+      const text = paragraph.text.replace(/\s+/g, " ").trim();
+      if (!text) {
         speakFrom(index + 1);
         return;
       }
-      clearTtsFallback();
       ttsIndexRef.current = index;
       ttsActiveRef.current = true;
       ttsPausedRef.current = false;
-      ttsBoundarySeenRef.current = false;
-      ttsResumeOffsetRef.current = sliceStart;
       setTtsActive(true);
       setTtsPaused(false);
-      setTtsLabel(paragraph.text.replace(/\s+/g, " ").trim());
-      markSpokenWord(paragraph, sliceStart, wordRangeAt(slice, 0).length);
-      setJumpRequest({ id: Date.now(), charOffset: sliceStart });
-      speakText(slice, {
-        ...speakOptions(),
-        onBoundary: (charIndex, charLength) => {
-          if (!ttsActiveRef.current || ttsPausedRef.current) return;
-          ttsBoundarySeenRef.current = true;
-          const local = collapsedIndexToSource(slice, charIndex);
-          const word = wordRangeAt(slice, local);
-          markSpokenWord(
-            paragraph,
-            sliceStart + word.start,
-            charLength > 0 ? charLength : word.length
-          );
-        },
-        onEnd: () => {
-          if (!ttsActiveRef.current || ttsPausedRef.current) return;
-          speakFrom(ttsIndexRef.current + 1);
-        },
-      });
-      const startedAt = Date.now();
-      ttsFallbackTimerRef.current = window.setInterval(() => {
-        if (!ttsActiveRef.current || ttsPausedRef.current || ttsBoundarySeenRef.current) return;
-        const elapsed = Date.now() - startedAt;
-        const chars = Math.floor((elapsed / 1000) * 13 * appSettings.ttsRate);
-        const local = Math.min(slice.length - 1, Math.max(0, chars));
-        const word = wordRangeAt(slice, local);
-        markSpokenWord(paragraph, sliceStart + word.start, word.length);
-      }, 160);
+      setTtsLabel(text);
+      setTtsRange({ start: paragraph.start, end: paragraph.end });
+      setJumpRequest({ id: Date.now(), charOffset: paragraph.start });
+      speakText(
+        text,
+        speakOptions(
+          () => {
+            if (!ttsActiveRef.current || ttsPausedRef.current) return;
+            speakFrom(ttsIndexRef.current + 1);
+          },
+          (msg) => {
+            if (!ttsActiveRef.current) return;
+            showToast(msg);
+            stopTts();
+          }
+        )
+      );
     },
-    [appSettings.ttsRate, chapter, clearTtsFallback, markSpokenWord, speakOptions, stopTts]
+    [chapter, showToast, speakOptions, stopTts]
   );
 
   const pauseTts = useCallback(() => {
     if (!ttsActiveRef.current) return;
     ttsPausedRef.current = true;
     setTtsPaused(true);
-    clearTtsFallback();
     stopSpeaking();
-  }, [clearTtsFallback]);
+  }, []);
 
   const resumeTts = useCallback(() => {
     if (!ttsActiveRef.current) return;
-    speakFrom(ttsIndexRef.current, ttsResumeOffsetRef.current);
+    speakFrom(ttsIndexRef.current);
   }, [speakFrom]);
 
   const speak = (text: string) => {
@@ -414,12 +389,19 @@ export function ReaderPage({
     setTtsActive(true);
     setTtsPaused(false);
     setTtsLabel(text);
-    speakText(text, {
-      ...speakOptions(),
-      onEnd: () => {
-        if (!ttsPausedRef.current) stopTts();
-      },
-    });
+    setTtsRange(null);
+    speakText(
+      text,
+      speakOptions(
+        () => {
+          if (!ttsPausedRef.current) stopTts();
+        },
+        (msg) => {
+          showToast(msg);
+          stopTts();
+        }
+      )
+    );
   };
 
   const startPageReading = () => {
@@ -430,7 +412,7 @@ export function ReaderPage({
     ttsParagraphsRef.current = paragraphs;
     const index = paragraphIndexAt(paragraphs, pageInfo.charOffset);
     setChromeVisible(false);
-    speakFrom(index, paragraphs[index]?.start);
+    speakFrom(index);
   };
 
   const lookupWord = async (raw: string) => {
@@ -847,8 +829,28 @@ export function ReaderPage({
               className="tomo-range w-full"
             />
           </label>
+          {offlineVoices.some((v) => v.installed) ? (
+            <SelectField
+              label="Voz offline (Piper)"
+              value={activeOfflineVoice?.id ?? ""}
+              onChange={(ttsOfflineVoiceId) =>
+                onUpdateAppSettings({ ttsOfflineVoiceId })
+              }
+              options={offlineVoices
+                .filter((v) => v.installed)
+                .map((v) => ({
+                  value: v.id,
+                  label: v.label,
+                  hint: `${v.language} · ${v.quality}`,
+                }))}
+            />
+          ) : (
+            <p className="rounded-xl border border-line bg-surface px-3 py-2 text-xs text-muted">
+              Puedes descargar voces neuronales offline (Piper) desde Ajustes → Lectura en voz alta.
+            </p>
+          )}
           <SelectField
-            label="Voz"
+            label="Voz del sistema (respaldo)"
             value={appSettings.ttsVoiceUri}
             onChange={(ttsVoiceUri) => onUpdateAppSettings({ ttsVoiceUri })}
             options={[
@@ -863,7 +865,10 @@ export function ReaderPage({
           <button
             type="button"
             onClick={() =>
-              speakText("Hola, así suena Tomo al leer en voz alta.", speakOptions())
+              speakText(
+                "Hola, así suena Tomo al leer en voz alta.",
+                speakOptions(undefined, (msg) => showToast(msg))
+              )
             }
             className="btn-soft w-full rounded-2xl py-3 text-sm font-semibold"
           >

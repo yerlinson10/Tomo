@@ -120,10 +120,3 @@
   color: inherit;
   border-radius: 3px;
 }
-
-.reader-prose mark[data-tts-word] {
-  background-color: color-mix(in srgb, var(--brand) 34%, transparent);
-  color: inherit;
-  border-radius: 3px;
-  box-shadow: inset 0 -1.5px 0 var(--brand);
-}

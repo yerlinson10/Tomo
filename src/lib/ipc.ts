@@ -10,6 +10,8 @@ import type {
   DictionaryEntry,
   DictionaryPackStatus,
   SearchHit,
+  TtsVoiceDownloadEvent,
+  TtsVoiceStatus,
 } from "../types/book";
 import type { BookAnnotations, Bookmark, Highlight } from "../types/annotation";
 import type {
@@ -92,6 +94,11 @@ export const api = {
     invoke<DictionaryPackStatus>("download_dictionary_pack", { packId }),
   deleteDictionaryPack: (packId: string) =>
     invoke<void>("delete_dictionary_pack", { packId }),
+  listTtsVoices: () => invoke<TtsVoiceStatus[]>("list_tts_voices"),
+  downloadTtsVoice: (voiceId: string) =>
+    invoke<TtsVoiceStatus>("download_tts_voice", { voiceId }),
+  deleteTtsVoice: (voiceId: string) =>
+    invoke<void>("delete_tts_voice", { voiceId }),
   openExternalUrl: (url: string) => invoke<void>("open_external_url", { url }),
 
   // Reader
@@ -200,6 +207,10 @@ export const events = {
     cb: (payload: DownloadProgressEvent) => void
   ): Promise<UnlistenFn> =>
     listen<DownloadProgressEvent>("download-progress", (e) => cb(e.payload)),
+  onTtsVoiceDownload: (
+    cb: (payload: TtsVoiceDownloadEvent) => void
+  ): Promise<UnlistenFn> =>
+    listen<TtsVoiceDownloadEvent>("tts-voice-download", (e) => cb(e.payload)),
   onExternalFileReceived: (
     cb: (payload: ExternalFileEvent) => void
   ): Promise<UnlistenFn> =>
