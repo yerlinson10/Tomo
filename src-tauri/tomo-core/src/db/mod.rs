@@ -1,5 +1,7 @@
+pub mod annotations;
 pub mod books;
 pub mod chapters;
+pub mod search;
 
 use crate::error::AppResult;
 use rusqlite::Connection;

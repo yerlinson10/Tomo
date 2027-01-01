@@ -7,8 +7,13 @@ import {
   useRef,
   useState,
 } from "react";
+import { applyHighlights } from "../../lib/highlighter";
 import { resolveLocalAssetUrl } from "../../lib/ipc";
-import { getVisibleCharOffset, getVisiblePdfPage } from "../../lib/offsets";
+import {
+  getSelectionOffsets,
+  getVisibleCharOffset,
+  getVisiblePdfPage,
+} from "../../lib/offsets";
 import {
   getCurrentPageIndex,
   measurePageCount,
@@ -33,6 +38,10 @@ interface ReaderViewportProps {
     charOffset: number;
     pdfPage: number;
   }) => void;
+  onTextSelected: (
+    selection: { startOffset: number; endOffset: number; selectedText: string } | null
+  ) => void;
+  onHighlightTap: (highlightId: string) => void;
 }
 
 function rewriteAssetImages(html: string): string {
@@ -51,6 +60,8 @@ export function ReaderViewport({
   onPrevChapter,
   onNextChapter,
   onPageChange,
+  onTextSelected,
+  onHighlightTap,
 }: ReaderViewportProps) {
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
@@ -90,6 +101,31 @@ export function ReaderViewport({
   useEffect(() => {
     anchorOffsetRef.current = initialOffset;
   }, [chapter.bookId, chapter.chapterIndex, initialOffset]);
+
+  // Apply non-destructive highlight marks whenever chapter or highlights change
+  useLayoutEffect(() => {
+    const content = contentRef.current;
+    if (!content) return;
+    applyHighlights(content, chapter.highlights);
+  }, [chapter.bookId, chapter.chapterIndex, chapter.highlights, renderedHtml]);
+
+  // Listen to native selection with debounce to avoid fighting Android's selection handle drag
+  useEffect(() => {
+    let timer: number | null = null;
+    const handleSelectionChange = () => {
+      if (timer !== null) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        const content = contentRef.current;
+        if (!content) return;
+        onTextSelected(getSelectionOffsets(content));
+      }, 150);
+    };
+    document.addEventListener("selectionchange", handleSelectionChange);
+    return () => {
+      document.removeEventListener("selectionchange", handleSelectionChange);
+      if (timer !== null) window.clearTimeout(timer);
+    };
+  }, [onTextSelected]);
 
   // Measure and restore position when chapter or typography settings change
   useLayoutEffect(() => {
@@ -214,6 +250,14 @@ export function ReaderViewport({
     const dy = Math.abs(e.clientY - start.y);
     const dt = Date.now() - start.time;
     if (dx < 12 && dy < 12 && dt < 350) {
+      const target = e.target as HTMLElement | null;
+      const mark = target?.closest?.("mark[data-highlight-id]");
+      const hlId = mark?.getAttribute("data-highlight-id");
+      const sel = window.getSelection();
+      if (hlId && (!sel || sel.isCollapsed)) {
+        onHighlightTap(hlId);
+        return;
+      }
       handleTapAt(e.clientX);
     }
   };

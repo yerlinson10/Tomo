@@ -43,6 +43,14 @@ pub fn run() {
             commands::library::delete_book,
             commands::reader::get_chapter,
             commands::reader::update_reading_progress,
+            commands::annotations::list_book_annotations,
+            commands::annotations::add_bookmark,
+            commands::annotations::delete_bookmark,
+            commands::annotations::add_highlight,
+            commands::annotations::update_highlight,
+            commands::annotations::delete_highlight,
+            commands::search::search_in_book,
+            commands::search::search_library,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Tomo application");

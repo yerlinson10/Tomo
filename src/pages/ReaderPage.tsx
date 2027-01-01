@@ -1,16 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { AnnotationsSheet } from "../components/reader/AnnotationsSheet";
 import { AppearanceSheet } from "../components/reader/AppearanceSheet";
 import { ReaderChrome } from "../components/reader/ReaderChrome";
 import { ReaderViewport } from "../components/reader/ReaderViewport";
+import { SearchInBookSheet } from "../components/reader/SearchInBookSheet";
+import { SelectionPopover } from "../components/reader/SelectionPopover";
 import { TocSheet } from "../components/reader/TocSheet";
 import { useAndroidBack } from "../hooks/useAndroidBack";
 import { useChapterCache } from "../hooks/useChapterCache";
 import { api } from "../lib/ipc";
+import type { BookAnnotations, Highlight } from "../types/annotation";
 import type { BookDetail } from "../types/book";
 import type { ReaderSettings } from "../types/settings";
 
 interface ReaderPageProps {
   bookId: string;
+  initialJump?: { chapterIndex: number; charOffset: number } | null;
   settings: ReaderSettings;
   onUpdateSettings: (patch: Partial<ReaderSettings>) => void;
   onClose: () => void;
@@ -18,6 +23,7 @@ interface ReaderPageProps {
 
 export function ReaderPage({
   bookId,
+  initialJump,
   settings,
   onUpdateSettings,
   onClose,
@@ -28,6 +34,19 @@ export function ReaderPage({
   const [chromeVisible, setChromeVisible] = useState(false);
   const [tocOpen, setTocOpen] = useState(false);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [annotationsOpen, setAnnotationsOpen] = useState(false);
+  const [annotations, setAnnotations] = useState<BookAnnotations>({
+    bookmarks: [],
+    highlights: [],
+  });
+  const [pendingSelection, setPendingSelection] = useState<{
+    startOffset: number;
+    endOffset: number;
+    selectedText: string;
+  } | null>(null);
+  const [editingHighlight, setEditingHighlight] = useState<Highlight | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
   const [pageInfo, setPageInfo] = useState({
     pageIndex: 0,
     pageCount: 1,
@@ -38,14 +57,32 @@ export function ReaderPage({
   const saveTimerRef = useRef<number | null>(null);
 
   const totalChapters = detail?.book.totalChapters ?? 0;
-  const { chapter, loading, error, loadChapter } = useChapterCache(
-    bookId,
-    totalChapters
-  );
+  const { chapter, loading, error, loadChapter, updateCurrentChapterAnnotations } =
+    useChapterCache(bookId, totalChapters);
 
-  // Back button closes chrome first, then exits back to Library
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 1800);
+  }, []);
+
+  const refreshAnnotations = useCallback(async () => {
+    try {
+      const data = await api.listBookAnnotations(bookId);
+      setAnnotations(data);
+    } catch {
+      // Ignore
+    }
+  }, [bookId]);
+
+  // Back button closes selection popover / chrome before returning to Library
   useAndroidBack(
     () => {
+      if (pendingSelection || editingHighlight) {
+        setPendingSelection(null);
+        setEditingHighlight(null);
+        window.getSelection()?.removeAllRanges();
+        return true;
+      }
       if (chromeVisible) {
         setChromeVisible(false);
         return true;
@@ -57,7 +94,7 @@ export function ReaderPage({
     10
   );
 
-  // Fetch book detail + TOC
+  // Fetch book detail + TOC + annotations
   useEffect(() => {
     let active = true;
     api
@@ -65,16 +102,22 @@ export function ReaderPage({
       .then((res) => {
         if (!active) return;
         setDetail(res);
-        setChapterIndex(res.book.currentChapter);
-        setInitialOffset(res.book.currentOffset);
+        const startCh = initialJump ? initialJump.chapterIndex : res.book.currentChapter;
+        const startOff = initialJump ? initialJump.charOffset : res.book.currentOffset;
+        setChapterIndex(startCh);
+        setInitialOffset(startOff);
+        if (initialJump) {
+          setJumpRequest({ id: Date.now(), charOffset: startOff });
+        }
       })
       .catch(() => {
-        // Error surfaced below
+        // Error surfaced by chapter load
       });
+    void refreshAnnotations();
     return () => {
       active = false;
     };
-  }, [bookId]);
+  }, [bookId, initialJump, refreshAnnotations]);
 
   useEffect(() => {
     if (!detail) return;
@@ -133,6 +176,83 @@ export function ReaderPage({
     [totalChapters]
   );
 
+  const handleAddBookmark = async () => {
+    const label = `${chapter?.title || `Cap. ${chapterIndex + 1}`} · Pág. ${pageInfo.pageIndex + 1}`;
+    const bm = await api.addBookmark(bookId, chapterIndex, pageInfo.charOffset, label);
+    updateCurrentChapterAnnotations((prev) => ({
+      ...prev,
+      bookmarks: [...prev.bookmarks, bm],
+    }));
+    await refreshAnnotations();
+    showToast("Marcador guardado");
+  };
+
+  const handleCreateHighlight = async (color: string, note: string) => {
+    if (!pendingSelection) return;
+    const hl = await api.addHighlight(
+      bookId,
+      chapterIndex,
+      pendingSelection.startOffset,
+      pendingSelection.endOffset,
+      pendingSelection.selectedText,
+      color,
+      note
+    );
+    updateCurrentChapterAnnotations((prev) => ({
+      ...prev,
+      highlights: [...prev.highlights, hl],
+    }));
+    setPendingSelection(null);
+    window.getSelection()?.removeAllRanges();
+    await refreshAnnotations();
+    showToast("Subrayado guardado");
+  };
+
+  const handleUpdateHighlight = async (color: string, note: string) => {
+    if (!editingHighlight) return;
+    const updated = await api.updateHighlight(editingHighlight.id, color, note);
+    updateCurrentChapterAnnotations((prev) => ({
+      ...prev,
+      highlights: prev.highlights.map((h) => (h.id === updated.id ? updated : h)),
+    }));
+    setEditingHighlight(null);
+    await refreshAnnotations();
+    showToast("Nota actualizada");
+  };
+
+  const handleDeleteHighlight = async (id: string) => {
+    await api.deleteHighlight(id);
+    updateCurrentChapterAnnotations((prev) => ({
+      ...prev,
+      highlights: prev.highlights.filter((h) => h.id !== id),
+    }));
+    if (editingHighlight?.id === id) setEditingHighlight(null);
+    await refreshAnnotations();
+  };
+
+  const handleDeleteBookmark = async (id: string) => {
+    await api.deleteBookmark(id);
+    updateCurrentChapterAnnotations((prev) => ({
+      ...prev,
+      bookmarks: prev.bookmarks.filter((b) => b.id !== id),
+    }));
+    await refreshAnnotations();
+  };
+
+  const handleHighlightTap = useCallback(
+    (hlId: string) => {
+      const found =
+        chapter?.highlights.find((h) => h.id === hlId) ??
+        annotations.highlights.find((h) => h.id === hlId) ??
+        null;
+      if (found) {
+        setPendingSelection(null);
+        setEditingHighlight(found);
+      }
+    },
+    [chapter, annotations.highlights]
+  );
+
   return (
     <div className="flex h-full flex-col bg-app text-fg">
       <div className="flex flex-1 flex-col overflow-hidden safe-top safe-bottom pt-3 pb-7">
@@ -154,30 +274,80 @@ export function ReaderPage({
             onPrevChapter={() => goToChapter(chapterIndex - 1, 0)}
             onNextChapter={() => goToChapter(chapterIndex + 1, 0)}
             onPageChange={handlePageChange}
+            onTextSelected={(sel) => {
+              if (sel) {
+                setEditingHighlight(null);
+                setChromeVisible(false);
+              }
+              setPendingSelection(sel);
+            }}
+            onHighlightTap={handleHighlightTap}
           />
         ) : null}
       </div>
 
-      <ReaderChrome
-        visible={chromeVisible}
-        bookTitle={detail?.book.title ?? ""}
-        chapterTitle={chapter?.title ?? ""}
-        chapterIndex={chapterIndex}
-        totalChapters={totalChapters}
-        pageIndex={pageInfo.pageIndex}
-        pageCount={pageInfo.pageCount}
-        progress={progress}
-        onBack={onClose}
-        onOpenToc={() => {
-          setChromeVisible(false);
-          setTocOpen(true);
-        }}
-        onOpenAppearance={() => {
-          setChromeVisible(false);
-          setAppearanceOpen(true);
-        }}
-        onSeekChapter={(idx) => goToChapter(idx, 0)}
-      />
+      {toast && (
+        <div className="pointer-events-none fixed left-1/2 top-16 z-50 -translate-x-1/2 rounded-full bg-accent px-4 py-1.5 text-xs font-medium">
+          {toast}
+        </div>
+      )}
+
+      {!pendingSelection && !editingHighlight && (
+        <ReaderChrome
+          visible={chromeVisible}
+          bookTitle={detail?.book.title ?? ""}
+          chapterTitle={chapter?.title ?? ""}
+          chapterIndex={chapterIndex}
+          totalChapters={totalChapters}
+          pageIndex={pageInfo.pageIndex}
+          pageCount={pageInfo.pageCount}
+          progress={progress}
+          isPdf={detail?.book.format === "pdf"}
+          onBack={onClose}
+          onAddBookmark={() => void handleAddBookmark()}
+          onOpenSearch={() => {
+            setChromeVisible(false);
+            setSearchOpen(true);
+          }}
+          onOpenToc={() => {
+            setChromeVisible(false);
+            setTocOpen(true);
+          }}
+          onOpenAnnotations={() => {
+            setChromeVisible(false);
+            setAnnotationsOpen(true);
+          }}
+          onOpenAppearance={() => {
+            setChromeVisible(false);
+            setAppearanceOpen(true);
+          }}
+          onSeekChapter={(idx) => goToChapter(idx, 0)}
+        />
+      )}
+
+      {pendingSelection && (
+        <SelectionPopover
+          mode="create"
+          selectedText={pendingSelection.selectedText}
+          onSave={(color, note) => void handleCreateHighlight(color, note)}
+          onClose={() => {
+            setPendingSelection(null);
+            window.getSelection()?.removeAllRanges();
+          }}
+        />
+      )}
+
+      {editingHighlight && (
+        <SelectionPopover
+          mode="edit"
+          selectedText={editingHighlight.selectedText}
+          initialColor={editingHighlight.color}
+          initialNote={editingHighlight.note}
+          onSave={(color, note) => void handleUpdateHighlight(color, note)}
+          onDelete={() => void handleDeleteHighlight(editingHighlight.id)}
+          onClose={() => setEditingHighlight(null)}
+        />
+      )}
 
       <TocSheet
         open={tocOpen}
@@ -185,6 +355,23 @@ export function ReaderPage({
         toc={detail?.toc ?? []}
         currentChapter={chapterIndex}
         onSelectChapter={(idx) => goToChapter(idx, 0)}
+      />
+
+      <SearchInBookSheet
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        bookId={bookId}
+        onJump={(chIdx, off) => goToChapter(chIdx, off)}
+      />
+
+      <AnnotationsSheet
+        open={annotationsOpen}
+        onClose={() => setAnnotationsOpen(false)}
+        bookmarks={annotations.bookmarks}
+        highlights={annotations.highlights}
+        onJump={(chIdx, off) => goToChapter(chIdx, off)}
+        onDeleteBookmark={(id) => void handleDeleteBookmark(id)}
+        onDeleteHighlight={(id) => void handleDeleteHighlight(id)}
       />
 
       <AppearanceSheet
