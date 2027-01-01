@@ -1,5 +1,6 @@
 pub mod annotations;
 pub mod books;
+pub mod catalogs;
 pub mod chapters;
 pub mod search;
 

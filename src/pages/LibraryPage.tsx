@@ -1,24 +1,38 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { Plus, Search } from "lucide-react";
 import { useEffect, useState } from "react";
+import { DownloadBanner } from "../components/library/DownloadBanner";
 import { LibraryGrid } from "../components/library/LibraryGrid";
 import { useLibrary } from "../hooks/useLibrary";
 import { api } from "../lib/ipc";
 import type { SearchHit } from "../types/book";
+import type { DownloadProgressEvent } from "../types/catalog";
 
 interface LibraryPageProps {
+  downloads: DownloadProgressEvent[];
+  refreshToken: number;
+  onDismissDownload: (id: string) => void;
   onOpenBook: (bookId: string, jump?: { chapterIndex: number; charOffset: number }) => void;
 }
 
-export function LibraryPage({ onOpenBook }: LibraryPageProps) {
+export function LibraryPage({
+  downloads,
+  refreshToken,
+  onDismissDownload,
+  onOpenBook,
+}: LibraryPageProps) {
   const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [importing, setImporting] = useState(false);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchHits, setSearchHits] = useState<SearchHit[]>([]);
   const [searching, setSearching] = useState(false);
-  const { books, loading, error, importFromUri, toggleFavorite, deleteBook } =
+  const { books, loading, error, refresh, importFromUri, toggleFavorite, deleteBook } =
     useLibrary(onlyFavorites);
+
+  useEffect(() => {
+    if (refreshToken > 0) void refresh();
+  }, [refreshToken, refresh]);
 
   useEffect(() => {
     const q = searchQuery.trim();
@@ -117,6 +131,11 @@ export function LibraryPage({ onOpenBook }: LibraryPageProps) {
 
       <main className="flex-1 overflow-y-auto px-4 pb-24">
         <div className="mx-auto max-w-2xl">
+          <DownloadBanner
+            downloads={downloads}
+            onDismiss={onDismissDownload}
+            onOpenBook={(id) => onOpenBook(id)}
+          />
           {(error || statusError) && (
             <div className="my-3 rounded-lg border border-[var(--danger)] px-3 py-2 text-xs text-[var(--danger)]">
               {statusError || error}

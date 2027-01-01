@@ -52,6 +52,13 @@ pub fn run() {
             commands::annotations::delete_highlight,
             commands::search::search_in_book,
             commands::search::search_library,
+            commands::remote::search_gutendex,
+            commands::remote::list_opds_catalogs,
+            commands::remote::add_opds_catalog,
+            commands::remote::delete_opds_catalog,
+            commands::remote::fetch_opds_feed,
+            commands::remote::download_remote_book,
+            commands::remote::consume_pending_external_file,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Tomo application");

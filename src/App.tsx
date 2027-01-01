@@ -1,10 +1,19 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { BottomNav, type AppTab } from "./components/layout/BottomNav";
+import { useDownloads } from "./hooks/useDownloads";
 import { useReaderSettings } from "./hooks/useReaderSettings";
 import { dispatchBackPress } from "./lib/backNavigation";
-import { events } from "./lib/ipc";
+import { api, events } from "./lib/ipc";
+import { ExplorePage } from "./pages/ExplorePage";
 import { LibraryPage } from "./pages/LibraryPage";
 import { ReaderPage } from "./pages/ReaderPage";
+
+declare global {
+  interface Window {
+    __TOMO_PENDING_EXTERNAL_URI__?: string | null;
+    __TOMO_ON_EXTERNAL_FILE__?: (uri: string) => void;
+  }
+}
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<AppTab>("library");
@@ -13,8 +22,27 @@ export default function App() {
     chapterIndex: number;
     charOffset: number;
   } | null>(null);
+  const [libraryRefreshToken, setLibraryRefreshToken] = useState(0);
   const { settings, updateSettings } = useReaderSettings();
 
+  const handleBookReady = useCallback(() => {
+    setLibraryRefreshToken((n) => n + 1);
+  }, []);
+
+  const { downloads, startDownload, dismiss } = useDownloads(handleBookReady);
+
+  const importExternalUri = useCallback(async (uri: string, fileName?: string | null) => {
+    try {
+      const book = await api.importBookFromUri(uri, fileName ?? null);
+      setLibraryRefreshToken((n) => n + 1);
+      setInitialJump(null);
+      setOpenBookId(book.id);
+    } catch (e) {
+      console.error("Failed to import external file:", e);
+    }
+  }, []);
+
+  // Android back press listener
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     events
@@ -32,6 +60,47 @@ export default function App() {
     };
   }, []);
 
+  // Android "Abrir con Tomo" cold start + warm start handlers
+  useEffect(() => {
+    window.__TOMO_ON_EXTERNAL_FILE__ = (uri: string) => {
+      void importExternalUri(uri);
+    };
+
+    if (window.__TOMO_PENDING_EXTERNAL_URI__) {
+      const uri = window.__TOMO_PENDING_EXTERNAL_URI__;
+      window.__TOMO_PENDING_EXTERNAL_URI__ = null;
+      void importExternalUri(uri);
+    }
+
+    api
+      .consumePendingExternalFile()
+      .then((pending) => {
+        if (pending?.uri) {
+          void importExternalUri(pending.uri, pending.fileName);
+        }
+      })
+      .catch(() => {
+        // Browser preview fallback
+      });
+
+    let unlisten: (() => void) | undefined;
+    events
+      .onExternalFileReceived((payload) => {
+        void importExternalUri(payload.uri, payload.fileName);
+      })
+      .then((fn) => {
+        unlisten = fn;
+      })
+      .catch(() => {
+        // Browser preview fallback
+      });
+
+    return () => {
+      unlisten?.();
+      window.__TOMO_ON_EXTERNAL_FILE__ = undefined;
+    };
+  }, [importExternalUri]);
+
   if (openBookId) {
     return (
       <ReaderPage
@@ -42,6 +111,7 @@ export default function App() {
         onClose={() => {
           setOpenBookId(null);
           setInitialJump(null);
+          setLibraryRefreshToken((n) => n + 1);
         }}
       />
     );
@@ -51,22 +121,26 @@ export default function App() {
     <div className="flex h-full flex-col bg-app text-fg">
       {activeTab === "library" ? (
         <LibraryPage
+          downloads={downloads}
+          refreshToken={libraryRefreshToken}
+          onDismissDownload={dismiss}
           onOpenBook={(id, jump) => {
             setInitialJump(jump ?? null);
             setOpenBookId(id);
           }}
         />
       ) : (
-        <div className="flex flex-1 flex-col bg-app text-fg">
-          <header className="safe-top border-b border-line px-4 pb-3 pt-4">
-            <h1 className="mx-auto max-w-2xl text-lg font-semibold tracking-tight">
-              Explorar
-            </h1>
-          </header>
-          <main className="flex-1 px-4 py-12 text-center text-xs text-muted">
-            Gutendex y catálogos OPDS se activan en la Fase 5.
-          </main>
-        </div>
+        <ExplorePage
+          downloads={downloads}
+          onDownload={(book) => {
+            void startDownload(book.title, book.downloadUrl, book.format);
+          }}
+          onDismissDownload={dismiss}
+          onOpenBook={(id) => {
+            setInitialJump(null);
+            setOpenBookId(id);
+          }}
+        />
       )}
       <BottomNav activeTab={activeTab} onSelect={setActiveTab} />
     </div>
