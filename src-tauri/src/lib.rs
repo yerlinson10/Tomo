@@ -1,3 +1,5 @@
+mod commands;
+
 use std::sync::Mutex;
 use tauri::Manager;
 use tomo_core::db::Database;
@@ -33,6 +35,15 @@ pub fn run() {
             });
             Ok(())
         })
+        .invoke_handler(tauri::generate_handler![
+            commands::library::list_books,
+            commands::library::get_book_detail,
+            commands::library::import_book_from_uri,
+            commands::library::toggle_favorite,
+            commands::library::delete_book,
+            commands::reader::get_chapter,
+            commands::reader::update_reading_progress,
+        ])
         .run(tauri::generate_context!())
         .expect("error while running Tomo application");
 }

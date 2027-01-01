@@ -1,6 +1,8 @@
 pub mod db;
 pub mod error;
+pub mod importer;
 pub mod models;
+pub mod parsers;
 
 pub use error::{AppError, AppResult};
 pub use models::*;
@@ -128,5 +130,28 @@ mod tests {
             }],
         );
         assert!(err.is_err());
+    }
+
+    #[test]
+    fn importer_ingests_txt_into_sqlite_and_fts() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = AppPaths::from_root(dir.path().join("app_data"));
+        let source = dir.path().join("cuento.txt");
+        std::fs::write(&source, "Capítulo 1\nHabía una vez un gato lector.").unwrap();
+
+        let mut db = Database::open_in_memory().unwrap();
+        let book = importer::import_local_file(
+            &mut db,
+            &paths,
+            &source,
+            BookFormat::Txt,
+            Some("mi_cuento.txt"),
+        )
+        .unwrap();
+
+        assert_eq!(book.total_chapters, 1);
+        assert!(std::path::Path::new(&book.file_path).exists());
+        let ch = get_chapter_content(&db, &book.id, 0).unwrap();
+        assert!(ch.plain_text.contains("gato lector"));
     }
 }
