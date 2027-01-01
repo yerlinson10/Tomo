@@ -102,7 +102,7 @@ export function getVisibleCharOffset(
 ): number {
   const rect = scroller.getBoundingClientRect();
   const sampleX = rect.left + Math.min(36, rect.width * 0.15);
-  const sampleY = rect.top + 48;
+  const sampleYs = [rect.top + 28, rect.top + 68, rect.top + 112];
 
   const doc = document as Document & {
     caretRangeFromPoint?: (x: number, y: number) => Range | null;
@@ -112,17 +112,19 @@ export function getVisibleCharOffset(
     ) => { offsetNode: Node; offset: number } | null;
   };
 
-  if (typeof doc.caretRangeFromPoint === "function") {
-    const r = doc.caretRangeFromPoint(sampleX, sampleY);
-    if (r && contentRoot.contains(r.startContainer)) {
-      const off = nodePointToOffset(contentRoot, r.startContainer, r.startOffset);
-      if (off !== null) return off;
-    }
-  } else if (typeof doc.caretPositionFromPoint === "function") {
-    const pos = doc.caretPositionFromPoint(sampleX, sampleY);
-    if (pos && contentRoot.contains(pos.offsetNode)) {
-      const off = nodePointToOffset(contentRoot, pos.offsetNode, pos.offset);
-      if (off !== null) return off;
+  for (const sampleY of sampleYs) {
+    if (typeof doc.caretRangeFromPoint === "function") {
+      const r = doc.caretRangeFromPoint(sampleX, sampleY);
+      if (r && contentRoot.contains(r.startContainer)) {
+        const off = nodePointToOffset(contentRoot, r.startContainer, r.startOffset);
+        if (off !== null) return off;
+      }
+    } else if (typeof doc.caretPositionFromPoint === "function") {
+      const pos = doc.caretPositionFromPoint(sampleX, sampleY);
+      if (pos && contentRoot.contains(pos.offsetNode)) {
+        const off = nodePointToOffset(contentRoot, pos.offsetNode, pos.offset);
+        if (off !== null) return off;
+      }
     }
   }
 

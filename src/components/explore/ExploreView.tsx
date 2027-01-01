@@ -228,7 +228,11 @@ export function ExploreView({
   }, []);
 
   const getDownloadForBook = (book: RemoteBook) =>
-    downloads.find((d) => d.title === book.title);
+    downloads.find(
+      (d) =>
+        (d.sourceKey && d.sourceKey === book.sourceId) ||
+        (!d.sourceKey && d.title === book.title)
+    );
 
   const activeFilterCount =
     (source !== "all" ? 1 : 0) + (language !== "all" ? 1 : 0);

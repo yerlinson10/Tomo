@@ -165,12 +165,15 @@ export function ReaderViewport({
       requestAnimationFrame(() => {
         if (!contentRef.current) return;
         const total = measureRealPageCount(contentRef.current, pw);
-        const targetIdx = findPageForCharOffset(
-          contentRef.current,
-          anchorOffsetRef.current,
-          pw,
-          total
-        );
+        const targetIdx =
+          anchorOffsetRef.current < 0
+            ? Math.max(0, total - 1)
+            : findPageForCharOffset(
+                contentRef.current,
+                anchorOffsetRef.current,
+                pw,
+                total
+              );
         setPageCount(total);
         setPageIndex(targetIdx);
         requestAnimationFrame(() => reportCurrentState(targetIdx, total));
@@ -203,12 +206,15 @@ export function ReaderViewport({
     requestAnimationFrame(() => {
       if (!contentRef.current) return;
       const total = measureRealPageCount(contentRef.current, pw);
-      const targetIdx = findPageForCharOffset(
-        contentRef.current,
-        jumpRequest.charOffset,
-        pw,
-        total
-      );
+      const targetIdx =
+        jumpRequest.charOffset < 0
+          ? Math.max(0, total - 1)
+          : findPageForCharOffset(
+              contentRef.current,
+              jumpRequest.charOffset,
+              pw,
+              total
+            );
       setPageCount(total);
       setPageIndex(targetIdx);
       requestAnimationFrame(() => reportCurrentState(targetIdx, total));

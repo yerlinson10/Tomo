@@ -30,6 +30,8 @@ export function ReaderPage({
   onClose,
 }: ReaderPageProps) {
   const [detail, setDetail] = useState<BookDetail | null>(null);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
   const [chapterIndex, setChapterIndex] = useState(0);
   const [initialOffset, setInitialOffset] = useState(0);
   const [chromeVisible, setChromeVisible] = useState(false);
@@ -57,6 +59,33 @@ export function ReaderPage({
   });
   const [jumpRequest, setJumpRequest] = useState<{ id: number; charOffset: number } | null>(null);
   const saveTimerRef = useRef<number | null>(null);
+  const pendingSaveRef = useRef<{
+    chapterIndex: number;
+    charOffset: number;
+    progress: number;
+  } | null>(null);
+
+  const flushPendingProgress = useCallback(() => {
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    const pending = pendingSaveRef.current;
+    if (pending) {
+      pendingSaveRef.current = null;
+      void api.updateReadingProgress(
+        bookId,
+        pending.chapterIndex,
+        pending.charOffset,
+        pending.progress
+      );
+    }
+  }, [bookId]);
+
+  const handleCloseReader = useCallback(() => {
+    flushPendingProgress();
+    onClose();
+  }, [flushPendingProgress, onClose]);
 
   const totalChapters = detail?.book.totalChapters ?? 0;
   const { chapter, loading, error, loadChapter, updateCurrentChapterAnnotations } =
@@ -89,7 +118,7 @@ export function ReaderPage({
         setChromeVisible(false);
         return true;
       }
-      onClose();
+      handleCloseReader();
       return true;
     },
     true,
@@ -99,6 +128,7 @@ export function ReaderPage({
   // Fetch book detail + TOC + annotations
   useEffect(() => {
     let active = true;
+    setDetailError(null);
     api
       .getBookDetail(bookId)
       .then((res) => {
@@ -112,14 +142,15 @@ export function ReaderPage({
           setJumpRequest({ id: Date.now(), charOffset: startOff });
         }
       })
-      .catch(() => {
-        // Error surfaced by chapter load
+      .catch((e) => {
+        if (!active) return;
+        setDetailError(e instanceof Error ? e.message : String(e));
       });
     void refreshAnnotations();
     return () => {
       active = false;
     };
-  }, [bookId, initialJump, refreshAnnotations]);
+  }, [bookId, initialJump, reloadNonce, refreshAnnotations]);
 
   useEffect(() => {
     if (!detail) return;
@@ -143,21 +174,22 @@ export function ReaderPage({
 
   const scheduleSave = useCallback(
     (chIdx: number, charOffset: number, prog: number) => {
+      pendingSaveRef.current = { chapterIndex: chIdx, charOffset, progress: prog };
       if (saveTimerRef.current !== null) {
         window.clearTimeout(saveTimerRef.current);
       }
       saveTimerRef.current = window.setTimeout(() => {
-        void api.updateReadingProgress(bookId, chIdx, charOffset, prog);
+        flushPendingProgress();
       }, 350);
     },
-    [bookId]
+    [flushPendingProgress]
   );
 
   useEffect(() => {
     return () => {
-      if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
+      flushPendingProgress();
     };
-  }, []);
+  }, [flushPendingProgress]);
 
   const handlePageChange = useCallback(
     (info: { pageIndex: number; pageCount: number; charOffset: number; pdfPage: number }) => {
@@ -258,13 +290,40 @@ export function ReaderPage({
   return (
     <div className="flex h-full flex-col bg-app text-fg">
       <div className="flex flex-1 flex-col overflow-hidden safe-top safe-bottom pt-3 pb-7">
-        {loading && !chapter ? (
+        {detailError ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
+            <p className="text-xs text-[var(--danger)]">{detailError}</p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setReloadNonce((n) => n + 1)}
+                className="btn-primary rounded-full px-4 py-2 text-xs font-semibold"
+              >
+                Reintentar
+              </button>
+              <button
+                type="button"
+                onClick={handleCloseReader}
+                className="btn-soft rounded-full px-4 py-2 text-xs font-semibold"
+              >
+                Volver
+              </button>
+            </div>
+          </div>
+        ) : (loading && !chapter) || !detail ? (
           <div className="flex flex-1 items-center justify-center text-xs text-muted">
-            Abriendo capítulo…
+            Abriendo libro…
           </div>
         ) : error ? (
-          <div className="flex flex-1 items-center justify-center px-6 text-center text-xs text-[var(--danger)]">
-            {error}
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
+            <p className="text-xs text-[var(--danger)]">{error}</p>
+            <button
+              type="button"
+              onClick={handleCloseReader}
+              className="btn-soft rounded-full px-4 py-2 text-xs font-semibold"
+            >
+              Volver a biblioteca
+            </button>
           </div>
         ) : chapter ? (
           <ReaderViewport
@@ -273,7 +332,7 @@ export function ReaderPage({
             initialOffset={initialOffset}
             jumpRequest={jumpRequest}
             onToggleChrome={() => setChromeVisible((v) => !v)}
-            onPrevChapter={() => goToChapter(chapterIndex - 1, 0)}
+            onPrevChapter={() => goToChapter(chapterIndex - 1, -1)}
             onNextChapter={() => goToChapter(chapterIndex + 1, 0)}
             onPageChange={handlePageChange}
             onTextSelected={(sel) => {
@@ -305,7 +364,7 @@ export function ReaderPage({
           pageCount={pageInfo.pageCount}
           progress={progress}
           isPdf={detail?.book.format === "pdf"}
-          onBack={onClose}
+          onBack={handleCloseReader}
           onAddBookmark={() => void handleAddBookmark()}
           onOpenSearch={() => {
             setChromeVisible(false);

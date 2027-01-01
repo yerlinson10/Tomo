@@ -124,8 +124,8 @@ export default function App() {
   }
 
   return (
-    <div className="flex h-full flex-col bg-app text-fg">
-      {activeTab === "library" ? (
+    <div className="relative flex h-full flex-col bg-app text-fg">
+      <div className={activeTab === "library" ? "h-full" : "hidden"}>
         <LibraryPage
           downloads={downloads}
           refreshToken={libraryRefreshToken}
@@ -138,11 +138,17 @@ export default function App() {
           }}
           onGoExplore={() => setActiveTab("explore")}
         />
-      ) : (
+      </div>
+      <div className={activeTab === "explore" ? "h-full" : "hidden"}>
         <ExplorePage
           downloads={downloads}
           onDownload={(book) => {
-            void startDownload(book.title, book.downloadUrl, book.format);
+            void startDownload(
+              book.title,
+              book.downloadUrl,
+              book.format,
+              book.sourceId
+            );
           }}
           onDismissDownload={dismiss}
           onOpenBook={(id) => {
@@ -150,7 +156,7 @@ export default function App() {
             setOpenBookId(id);
           }}
         />
-      )}
+      </div>
       <BottomNav activeTab={activeTab} onSelect={setActiveTab} />
     </div>
   );

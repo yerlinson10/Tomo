@@ -1,5 +1,6 @@
 use crate::error::AppResult;
 use crate::models::{AppPaths, BookFormat, DownloadProgressEvent};
+use crate::remote::shared_download_client;
 use futures_util::StreamExt;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -25,11 +26,11 @@ where
     let final_path = paths.books_dir.join(format!("{book_id}.{}", format.as_str()));
     let part_path = paths.books_dir.join(format!("{book_id}.{}.part", format.as_str()));
 
-    let client = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::limited(8))
-        .build()?;
-
-    let resp = client.get(url).send().await?.error_for_status()?;
+    let resp = shared_download_client()
+        .get(url)
+        .send()
+        .await?
+        .error_for_status()?;
     let total_bytes = resp.content_length();
 
     let mut file = tokio::fs::File::create(&part_path).await?;

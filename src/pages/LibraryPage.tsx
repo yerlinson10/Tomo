@@ -12,13 +12,14 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { BottomSheet } from "../components/layout/BottomSheet";
 import { BookCover } from "../components/library/BookCard";
 import { DownloadBanner } from "../components/library/DownloadBanner";
 import { LibraryGrid } from "../components/library/LibraryGrid";
 import { useLibrary } from "../hooks/useLibrary";
 import { api } from "../lib/ipc";
+import { SnippetText } from "../lib/snippet";
 import type { BookSummary, SearchHit } from "../types/book";
 import type { DownloadProgressEvent } from "../types/catalog";
 import type { ReaderTheme } from "../types/settings";
@@ -54,6 +55,7 @@ export function LibraryPage({
   const [searchHits, setSearchHits] = useState<SearchHit[]>([]);
   const [searching, setSearching] = useState(false);
   const [menuBook, setMenuBook] = useState<BookSummary | null>(null);
+  const searchSeqRef = useRef(0);
 
   const { books, loading, error, refresh, toggleFavorite, deleteBook } =
     useLibrary(false);
@@ -65,16 +67,25 @@ export function LibraryPage({
   useEffect(() => {
     const q = searchQuery.trim();
     if (!q) {
+      searchSeqRef.current += 1;
       setSearchHits([]);
+      setSearching(false);
       return;
     }
     const timer = window.setTimeout(() => {
+      const seq = ++searchSeqRef.current;
       setSearching(true);
       api
         .searchLibrary(q, 40)
-        .then(setSearchHits)
-        .catch(() => setSearchHits([]))
-        .finally(() => setSearching(false));
+        .then((res) => {
+          if (seq === searchSeqRef.current) setSearchHits(res);
+        })
+        .catch(() => {
+          if (seq === searchSeqRef.current) setSearchHits([]);
+        })
+        .finally(() => {
+          if (seq === searchSeqRef.current) setSearching(false);
+        });
     }, 200);
     return () => window.clearTimeout(timer);
   }, [searchQuery]);
@@ -257,10 +268,9 @@ export function LibraryPage({
                       <p className="text-[11px] text-muted">
                         Cap. {hit.chapterIndex + 1} · {hit.chapterTitle}
                       </p>
-                      <p
-                        className="mt-1 text-xs leading-relaxed text-fg [&_mark]:rounded [&_mark]:bg-[var(--hl-yellow)] [&_mark]:px-0.5 [&_mark]:text-inherit"
-                        dangerouslySetInnerHTML={{ __html: hit.snippet }}
-                      />
+                      <p className="mt-1 text-xs leading-relaxed text-fg">
+                        <SnippetText text={hit.snippet} />
+                      </p>
                     </button>
                   </li>
                 ))}

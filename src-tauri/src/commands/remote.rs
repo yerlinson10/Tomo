@@ -2,7 +2,7 @@ use crate::AppState;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tomo_core::db::catalogs as db_cat;
 use tomo_core::error::{AppError, AppResult};
-use tomo_core::importer::import_staged_file;
+use tomo_core::importer::{commit_parsed_book, parse_staged_file};
 use tomo_core::models::{
     BookFormat, DownloadProgressEvent, GutendexSearchResult, OpdsCatalog, OpdsFeedResult,
 };
@@ -118,16 +118,17 @@ pub async fn download_remote_book(
         let title_clone = title.clone();
         let paths_clone = paths.clone();
         let import_res = tauri::async_runtime::spawn_blocking(move || {
-            let st = import_app.state::<AppState>();
-            let mut db = st.db.lock().map_err(|_| AppError::Parse("DB lock poisoned".into()))?;
-            import_staged_file(
-                &mut db,
+            // Parse completely outside the SQLite lock so UI/reader never stalls
+            let parsed = parse_staged_file(
                 &paths_clone,
                 &book_id,
                 &staged_path,
                 format,
                 Some(&title_clone),
-            )
+            )?;
+            let st = import_app.state::<AppState>();
+            let mut db = st.db.lock().map_err(|_| AppError::Parse("DB lock poisoned".into()))?;
+            commit_parsed_book(&mut db, &book_id, &staged_path, format, &parsed)
         })
         .await;
 

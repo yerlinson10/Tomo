@@ -1,18 +1,30 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../lib/ipc";
 import type { ChapterContent } from "../types/book";
 
-const MAX_CACHE_ENTRIES = 3;
+const MAX_CACHE_ENTRIES = 4;
 
 /**
- * Small LRU chapter cache that keeps only the active chapter and prefetches
- * the next chapter silently to avoid sending full books across the IPC bridge.
+ * Race-safe LRU chapter cache that resets cleanly when `bookId` changes,
+ * discards out-of-order responses, and silently prefetches both adjacent
+ * chapters (`idx + 1` and `idx - 1`).
  */
 export function useChapterCache(bookId: string, totalChapters: number) {
   const cacheRef = useRef<Map<number, ChapterContent>>(new Map());
+  const loadSeqRef = useRef(0);
+  const bookIdRef = useRef(bookId);
   const [chapter, setChapter] = useState<ChapterContent | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Clear cache and reset state whenever the active book changes
+  useEffect(() => {
+    bookIdRef.current = bookId;
+    cacheRef.current.clear();
+    loadSeqRef.current += 1;
+    setChapter(null);
+    setError(null);
+  }, [bookId]);
 
   const putCache = (idx: number, data: ChapterContent) => {
     const map = cacheRef.current;
@@ -28,9 +40,14 @@ export function useChapterCache(bookId: string, totalChapters: number) {
     (idx: number) => {
       if (idx < 0 || idx >= totalChapters) return;
       if (cacheRef.current.has(idx)) return;
+      const targetBook = bookId;
       void api
-        .getChapter(bookId, idx)
-        .then((data) => putCache(idx, data))
+        .getChapter(targetBook, idx)
+        .then((data) => {
+          if (bookIdRef.current === targetBook) {
+            putCache(idx, data);
+          }
+        })
         .catch(() => {
           // Silent prefetch failure
         });
@@ -41,6 +58,8 @@ export function useChapterCache(bookId: string, totalChapters: number) {
   const loadChapter = useCallback(
     async (idx: number, force = false): Promise<ChapterContent | null> => {
       if (idx < 0 || idx >= totalChapters) return null;
+      const seq = ++loadSeqRef.current;
+      const targetBook = bookId;
       setError(null);
 
       if (!force && cacheRef.current.has(idx)) {
@@ -48,21 +67,30 @@ export function useChapterCache(bookId: string, totalChapters: number) {
         putCache(idx, hit);
         setChapter(hit);
         prefetch(idx + 1);
+        prefetch(idx - 1);
         return hit;
       }
 
       setLoading(true);
       try {
-        const data = await api.getChapter(bookId, idx);
+        const data = await api.getChapter(targetBook, idx);
+        if (seq !== loadSeqRef.current || bookIdRef.current !== targetBook) {
+          return null;
+        }
         putCache(idx, data);
         setChapter(data);
         prefetch(idx + 1);
+        prefetch(idx - 1);
         return data;
       } catch (e) {
-        setError(e instanceof Error ? e.message : String(e));
+        if (seq === loadSeqRef.current && bookIdRef.current === targetBook) {
+          setError(e instanceof Error ? e.message : String(e));
+        }
         return null;
       } finally {
-        setLoading(false);
+        if (seq === loadSeqRef.current && bookIdRef.current === targetBook) {
+          setLoading(false);
+        }
       }
     },
     [bookId, totalChapters, prefetch]

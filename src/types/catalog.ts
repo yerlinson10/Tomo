@@ -41,6 +41,7 @@ export type DownloadStage = "downloading" | "processing" | "ready" | "error";
 
 export interface DownloadProgressEvent {
   downloadId: string;
+  sourceKey?: string;
   title: string;
   stage: DownloadStage;
   bytesDownloaded: number;

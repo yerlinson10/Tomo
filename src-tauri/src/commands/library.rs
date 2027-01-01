@@ -9,7 +9,7 @@ use tomo_core::db::books::{
 };
 use tomo_core::db::chapters::get_toc;
 use tomo_core::error::{AppError, AppResult};
-use tomo_core::importer::import_staged_file;
+use tomo_core::importer::{commit_parsed_book, parse_staged_file};
 use tomo_core::models::{BookDetail, BookFormat, BookSummary, DownloadProgressEvent};
 use uuid::Uuid;
 
@@ -148,19 +148,14 @@ pub async fn import_book_from_uri(
 
     tauri::async_runtime::spawn_blocking(move || {
         copy_uri_to_local(&app, &uri, &dest_path)?;
+        // Parse completely outside the SQLite lock so other reads/UI stay responsive
+        let parsed = parse_staged_file(&paths, &book_id, &dest_path, format, Some(&fallback_title))?;
         let st = app.state::<AppState>();
         let mut db = st
             .db
             .lock()
             .map_err(|_| AppError::Parse("DB lock poisoned".into()))?;
-        import_staged_file(
-            &mut db,
-            &paths,
-            &book_id,
-            &dest_path,
-            format,
-            Some(&fallback_title),
-        )
+        commit_parsed_book(&mut db, &book_id, &dest_path, format, &parsed)
     })
     .await
     .map_err(|e| AppError::Parse(format!("Import worker panicked: {e}")))?
@@ -204,12 +199,14 @@ pub async fn start_import_book(
     tauri::async_runtime::spawn_blocking(move || {
         let res = (|| -> AppResult<BookSummary> {
             copy_uri_to_local(&app, &uri, &dest_path)?;
+            // Heavy parsing runs lock-free so reading/searching never freezes
+            let parsed = parse_staged_file(&paths, &book_id, &dest_path, format, Some(&title))?;
             let st = app.state::<AppState>();
             let mut db = st
                 .db
                 .lock()
                 .map_err(|_| AppError::Parse("DB lock poisoned".into()))?;
-            import_staged_file(&mut db, &paths, &book_id, &dest_path, format, Some(&title))
+            commit_parsed_book(&mut db, &book_id, &dest_path, format, &parsed)
         })();
 
         match res {

@@ -24,6 +24,22 @@ pub fn shared_http_client() -> &'static reqwest::Client {
     })
 }
 
+/// Shared HTTP client tuned for streaming file downloads (longer read timeout,
+/// no total request timeout so large PDFs/EPUBs on slow mobile networks complete).
+pub fn shared_download_client() -> &'static reqwest::Client {
+    static DL_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    DL_CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            .user_agent("TomoReader/0.2")
+            .connect_timeout(Duration::from_secs(10))
+            .read_timeout(Duration::from_secs(30))
+            .pool_idle_timeout(Duration::from_secs(60))
+            .redirect(reqwest::redirect::Policy::limited(8))
+            .build()
+            .expect("failed to build shared download client")
+    })
+}
+
 /// Searches Project Gutenberg (Gutendex) and Open Library in parallel with optional
 /// ISO-639-1 language filter (`"es"`, `"en"`, `"fr"`, `"pt"`, etc.) and interleaves results.
 pub async fn search_unified(

@@ -98,7 +98,7 @@ pub fn search_in_book(
                 b.title,
                 f.chapter_index,
                 f.title,
-                snippet(chapters_fts, 3, '<mark>', '</mark>', '…', 18),
+                snippet(chapters_fts, 3, char(1), char(2), '…', 18),
                 c.plain_text
          FROM chapters_fts f
          JOIN books b ON b.id = f.book_id
@@ -135,7 +135,7 @@ pub fn search_library(db: &Database, raw_query: &str, limit: u32) -> AppResult<V
                 b.title,
                 f.chapter_index,
                 f.title,
-                snippet(chapters_fts, 3, '<mark>', '</mark>', '…', 18),
+                snippet(chapters_fts, 3, char(1), char(2), '…', 18),
                 c.plain_text
          FROM chapters_fts f
          JOIN books b ON b.id = f.book_id
@@ -201,7 +201,8 @@ mod tests {
 
         let hits = search_in_book(&db, "b1", "cancion", 10).unwrap();
         assert_eq!(hits.len(), 1);
-        assert!(hits[0].snippet.contains("<mark>"));
+        assert!(hits[0].snippet.contains('\u{0001}'));
+        assert!(hits[0].snippet.contains('\u{0002}'));
         assert_eq!(hits[0].match_offset, 14);
 
         // Special characters must never trigger FTS5 syntax errors

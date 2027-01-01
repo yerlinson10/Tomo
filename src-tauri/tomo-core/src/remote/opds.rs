@@ -1,5 +1,6 @@
 use crate::error::{AppError, AppResult};
 use crate::models::{BookFormat, OpdsFeedResult, OpdsNavLink, RemoteBook};
+use crate::remote::shared_http_client;
 use quick_xml::events::Event;
 use quick_xml::Reader;
 use serde_json::Value;
@@ -64,6 +65,7 @@ pub fn parse_opds_1_atom(xml: &str, base_url: &str) -> AppResult<OpdsFeedResult>
     let mut e_id = String::new();
     let mut e_title = String::new();
     let mut e_author = String::new();
+    let mut e_summary = String::new();
     let mut e_cover: Option<String> = None;
     let mut e_acq: Option<(BookFormat, String)> = None;
     let mut e_nav: Option<String> = None;
@@ -78,6 +80,7 @@ pub fn parse_opds_1_atom(xml: &str, base_url: &str) -> AppResult<OpdsFeedResult>
                         e_id.clear();
                         e_title.clear();
                         e_author.clear();
+                        e_summary.clear();
                         e_cover = None;
                         e_acq = None;
                         e_nav = None;
@@ -85,6 +88,9 @@ pub fn parse_opds_1_atom(xml: &str, base_url: &str) -> AppResult<OpdsFeedResult>
                     b"author" if in_entry => in_author = true,
                     b"title" => text_target = Some(if in_entry { "e_title" } else { "f_title" }),
                     b"id" if in_entry => text_target = Some("e_id"),
+                    b"summary" | b"content" if in_entry && e_summary.is_empty() => {
+                        text_target = Some("e_summary")
+                    }
                     b"name" if in_author => text_target = Some("e_author"),
                     b"link" => {
                         let mut rel = String::new();
@@ -201,6 +207,7 @@ pub fn parse_opds_1_atom(xml: &str, base_url: &str) -> AppResult<OpdsFeedResult>
                         "f_title" => feed_title.push_str(&txt),
                         "e_title" => e_title.push_str(&txt),
                         "e_id" => e_id.push_str(&txt),
+                        "e_summary" => e_summary.push_str(&txt),
                         "e_author" => {
                             if !e_author.is_empty() {
                                 e_author.push_str(", ");
@@ -214,11 +221,12 @@ pub fn parse_opds_1_atom(xml: &str, base_url: &str) -> AppResult<OpdsFeedResult>
             Ok(Event::End(ref e)) => {
                 let q = e.name();
                 match local_name(q.as_ref()) {
-                    b"title" | b"id" | b"name" => text_target = None,
+                    b"title" | b"id" | b"name" | b"summary" | b"content" => text_target = None,
                     b"author" => in_author = false,
                     b"entry" => {
                         in_entry = false;
                         if let Some((fmt, dl)) = e_acq.take() {
+                            let desc = e_summary.trim();
                             books.push(RemoteBook {
                                 source_id: if e_id.is_empty() { dl.clone() } else { e_id.clone() },
                                 title: e_title.trim().to_string(),
@@ -227,7 +235,7 @@ pub fn parse_opds_1_atom(xml: &str, base_url: &str) -> AppResult<OpdsFeedResult>
                                 download_url: dl,
                                 format: fmt,
                                 language: None,
-                                description: None,
+                                description: if desc.is_empty() { None } else { Some(desc.to_string()) },
                                 subjects: Vec::new(),
                                 download_count: None,
                                 publish_year: None,
@@ -330,6 +338,11 @@ pub fn parse_opds_2_json(json_str: &str, base_url: &str) -> AppResult<OpdsFeedRe
                         Some((fmt, resolve_url(base_url, href)))
                     })
                 });
+            let description = meta
+                .and_then(|m| m.get("description"))
+                .and_then(|d| d.as_str())
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty());
             if let Some((format, download_url)) = acq {
                 books.push(RemoteBook {
                     source_id: p_id,
@@ -339,7 +352,7 @@ pub fn parse_opds_2_json(json_str: &str, base_url: &str) -> AppResult<OpdsFeedRe
                     download_url,
                     format,
                     language: None,
-                    description: None,
+                    description,
                     subjects: Vec::new(),
                     download_count: None,
                     publish_year: None,
@@ -365,10 +378,11 @@ pub fn parse_opds_auto(body: &str, content_type: &str, base_url: &str) -> AppRes
 }
 
 pub async fn fetch_opds_feed(feed_url: &str) -> AppResult<OpdsFeedResult> {
-    let client = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::limited(5))
-        .build()?;
-    let resp = client.get(feed_url).send().await?.error_for_status()?;
+    let resp = shared_http_client()
+        .get(feed_url)
+        .send()
+        .await?
+        .error_for_status()?;
     let final_url = resp.url().to_string();
     let content_type = resp
         .headers()
