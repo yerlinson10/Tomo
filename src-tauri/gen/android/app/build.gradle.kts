@@ -92,8 +92,16 @@ dependencies {
         sherpaAar.parentFile.mkdirs()
         val url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-static-link-onnxruntime-1.13.8.aar"
         println("Downloading Sherpa-ONNX Android AAR from $url ...")
-        java.net.URI(url).toURL().openStream().use { input ->
-            sherpaAar.outputStream().use { output -> input.copyTo(output) }
+        val input: java.io.InputStream = java.net.URI(url).toURL().openStream()
+        try {
+            val output: java.io.OutputStream = sherpaAar.outputStream()
+            try {
+                input.copyTo(output)
+            } finally {
+                output.close()
+            }
+        } finally {
+            input.close()
         }
     }
     implementation(files("libs/sherpa-onnx-1.13.8.aar"))
