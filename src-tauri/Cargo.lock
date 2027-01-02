@@ -4318,7 +4318,7 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "tomo"
-version = "0.7.1"
+version = "0.7.2"
 dependencies = [
  "jni",
  "ndk-context",
@@ -4336,7 +4336,7 @@ dependencies = [
 
 [[package]]
 name = "tomo-core"
-version = "0.7.1"
+version = "0.7.2"
 dependencies = [
  "ammonia",
  "bzip2-rs",
