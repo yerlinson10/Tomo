@@ -2,6 +2,10 @@ import { AnimatePresence, motion } from "framer-motion";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppMenu } from "./components/layout/AppMenu";
 import { BottomNav, type AppTab } from "./components/layout/BottomNav";
+import { UpdateBanner } from "./components/update/UpdateBanner";
+import { UpdateSheet } from "./components/update/UpdateSheet";
+import { UpdatedNotice } from "./components/update/UpdatedNotice";
+import { useAppUpdate } from "./hooks/useAppUpdate";
 import { useDownloads } from "./hooks/useDownloads";
 import { useAppSettings } from "./hooks/useAppSettings";
 import { useReaderSettings } from "./hooks/useReaderSettings";
@@ -51,6 +55,7 @@ export default function App() {
   }, []);
 
   const { downloads, startDownload, dismiss } = useDownloads(handleBookReady);
+  const update = useAppUpdate(Boolean(openBookId));
 
   const importExternalUri = useCallback(async (uri: string, fileName?: string | null) => {
     try {
@@ -256,6 +261,16 @@ export default function App() {
           appSettings={appSettings}
           onUpdateReader={updateSettings}
           onUpdateApp={updateAppSettings}
+          currentVersion={update.currentVersion}
+          updateStatus={update.status}
+          updateError={update.error}
+          availableVersion={update.downloaded?.version ?? update.manifest?.version ?? null}
+          onCheckUpdate={() => {
+            void update.checkNow(true);
+          }}
+          onInstallUpdate={() => {
+            update.openSheet();
+          }}
         />
       </div>
 
@@ -292,6 +307,12 @@ export default function App() {
               onUpdateSettings={updateSettings}
               onUpdateAppSettings={updateAppSettings}
               onReadingActivity={recordReadingActivity}
+              updateBannerVersion={
+                update.readerBannerVisible
+                  ? update.downloaded?.version ?? update.manifest?.version ?? null
+                  : null
+              }
+              onOpenUpdate={update.openSheet}
               onClose={() => {
                 setOpenBookId(null);
                 setInitialJump(null);
@@ -301,6 +322,29 @@ export default function App() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {!openBookId && update.status === "ready" && !update.sheetOpen && !update.postponed && (
+        <UpdateBanner
+          version={update.downloaded?.version ?? update.manifest?.version ?? ""}
+          onOpen={update.openSheet}
+        />
+      )}
+
+      <UpdateSheet
+        open={update.sheetOpen}
+        status={update.status}
+        manifest={update.manifest}
+        progress={update.progress}
+        error={update.error}
+        onInstall={() => {
+          void update.install();
+        }}
+        onPostpone={update.postpone}
+      />
+
+      {update.updatedNotice && (
+        <UpdatedNotice version={update.updatedNotice} onDismiss={update.dismissNotice} />
+      )}
     </div>
   );
 }

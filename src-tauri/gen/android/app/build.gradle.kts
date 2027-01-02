@@ -51,6 +51,10 @@ android {
         }
         getByName("release") {
             val hasCustomKeystore = !System.getenv("ANDROID_KEYSTORE_PATH").isNullOrBlank()
+            val requireReleaseKeystore = System.getenv("TOMO_REQUIRE_RELEASE_KEYSTORE") == "1"
+            if (requireReleaseKeystore && !hasCustomKeystore) {
+                throw GradleException("Release keystore required: set ANDROID_KEYSTORE_PATH and signing secrets.")
+            }
             signingConfig = if (hasCustomKeystore) {
                 signingConfigs.getByName("release")
             } else {

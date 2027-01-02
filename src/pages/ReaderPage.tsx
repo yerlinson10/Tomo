@@ -10,6 +10,7 @@ import { SelectionPopover, type SelectionAnchor } from "../components/reader/Sel
 import { TocSheet } from "../components/reader/TocSheet";
 import { TtsPlayerBar } from "../components/reader/TtsPlayerBar";
 import { BottomSheet } from "../components/layout/BottomSheet";
+import { UpdateBanner } from "../components/update/UpdateBanner";
 import { SelectField } from "../components/ui/SelectField";
 import { useAndroidBack } from "../hooks/useAndroidBack";
 import { useChapterCache } from "../hooks/useChapterCache";
@@ -39,6 +40,8 @@ interface ReaderPageProps {
   onUpdateAppSettings: (patch: Partial<AppSettings>) => void;
   onReadingActivity?: (deltaMinutes: number, deltaPages: number) => void;
   onClose: () => void;
+  updateBannerVersion?: string | null;
+  onOpenUpdate?: () => void;
 }
 
 export function ReaderPage({
@@ -50,6 +53,8 @@ export function ReaderPage({
   onUpdateAppSettings,
   onReadingActivity,
   onClose,
+  updateBannerVersion,
+  onOpenUpdate,
 }: ReaderPageProps) {
   const [detail, setDetail] = useState<BookDetail | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
@@ -619,6 +624,10 @@ export function ReaderPage({
           />
         ) : null}
       </div>
+
+      {updateBannerVersion && onOpenUpdate && (
+        <UpdateBanner version={updateBannerVersion} onOpen={onOpenUpdate} />
+      )}
 
       {toast && (
         <div className="pointer-events-none fixed left-1/2 top-16 z-50 -translate-x-1/2 rounded-full bg-accent px-4 py-1.5 text-xs font-medium">

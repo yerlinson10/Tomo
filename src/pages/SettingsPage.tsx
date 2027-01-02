@@ -19,6 +19,7 @@ import type {
   TtsVoiceStatus,
 } from "../types/book";
 import type { AppSettings, ReaderSettings, ReaderTheme } from "../types/settings";
+import type { UpdateUiStatus } from "../types/update";
 
 interface SettingsPageProps {
   theme?: ReaderTheme;
@@ -27,6 +28,12 @@ interface SettingsPageProps {
   onUpdateReader: (patch: Partial<ReaderSettings>) => void;
   onUpdateApp: (patch: Partial<AppSettings>) => void;
   onOpenMenu: () => void;
+  currentVersion?: string;
+  updateStatus?: UpdateUiStatus;
+  updateError?: string | null;
+  availableVersion?: string | null;
+  onCheckUpdate?: () => void;
+  onInstallUpdate?: () => void;
 }
 
 const THEMES: Array<{ id: ReaderTheme; label: string }> = [
@@ -41,6 +48,12 @@ export function SettingsPage({
   onUpdateReader,
   onUpdateApp,
   onOpenMenu,
+  currentVersion,
+  updateStatus = "idle",
+  updateError,
+  availableVersion,
+  onCheckUpdate,
+  onInstallUpdate,
 }: SettingsPageProps) {
   const [packs, setPacks] = useState<DictionaryPackStatus[]>([]);
   const [busyPack, setBusyPack] = useState<string | null>(null);
@@ -419,6 +432,49 @@ export function SettingsPage({
                   )}
                 </div>
               ))}
+            </div>
+          </section>
+
+          <section className="card-tactile rounded-2xl p-4">
+            <h2 className="text-sm font-semibold text-fg">Actualizaciones</h2>
+            <p className="mt-1 text-xs leading-relaxed text-muted">
+              Versión instalada: {currentVersion || "—"}. Tomo busca versiones nuevas al abrir
+              la app y conserva tu biblioteca.
+            </p>
+            <p className="mt-2 text-xs text-muted">
+              {updateStatus === "checking"
+                ? "Buscando actualización…"
+                : updateStatus === "downloading"
+                ? "Descargando la nueva versión…"
+                : updateStatus === "ready"
+                ? `Tomo ${availableVersion ?? ""} está lista para instalar`
+                : updateStatus === "upToDate"
+                ? "Tomo está al día"
+                : updateStatus === "error"
+                ? updateError || "No se pudo comprobar la actualización"
+                : "Puedes buscar una versión nueva cuando quieras."}
+            </p>
+            {updateError && updateStatus !== "error" && (
+              <p className="mt-2 text-xs text-[var(--danger)]">{updateError}</p>
+            )}
+            <div className="mt-3 flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={() => onCheckUpdate?.()}
+                disabled={updateStatus === "checking" || updateStatus === "downloading"}
+                className="btn-soft min-h-11 rounded-2xl py-2.5 text-sm font-semibold disabled:opacity-50"
+              >
+                Buscar ahora
+              </button>
+              {updateStatus === "ready" && (
+                <button
+                  type="button"
+                  onClick={() => onInstallUpdate?.()}
+                  className="btn-primary min-h-11 rounded-2xl py-2.5 text-sm font-semibold"
+                >
+                  Instalar {availableVersion ? `Tomo ${availableVersion}` : "actualización"}
+                </button>
+              )}
             </div>
           </section>
         </div>

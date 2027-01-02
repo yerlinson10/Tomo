@@ -200,6 +200,16 @@ export const api = {
     invoke<void>("download_remote_book", { downloadId, title, url, format }),
   consumePendingExternalFile: () =>
     invoke<ExternalFileEvent | null>("consume_pending_external_file"),
+
+  getAppVersion: () => invoke<string>("get_app_version"),
+  checkForUpdate: () => invoke<import("../types/update").UpdateCheckResult>("check_for_update"),
+  downloadUpdate: (manifest: import("../types/update").UpdateManifest) =>
+    invoke<import("../types/update").DownloadedUpdate>("download_update", { manifest }),
+  canInstallPackages: () => invoke<boolean>("can_install_packages"),
+  requestInstallPermission: () => invoke<void>("request_install_permission"),
+  installUpdate: (apkPath: string) => invoke<void>("install_update", { apkPath }),
+  getCachedUpdate: () =>
+    invoke<import("../types/update").DownloadedUpdate | null>("get_cached_update"),
 };
 
 export const events = {
@@ -217,4 +227,8 @@ export const events = {
     listen<ExternalFileEvent>("external-file-received", (e) => cb(e.payload)),
   onAndroidBackPressed: (cb: () => void): Promise<UnlistenFn> =>
     listen<void>("android-back-pressed", () => cb()),
+  onUpdateProgress: (
+    cb: (payload: import("../types/update").UpdateProgressEvent) => void
+  ): Promise<UnlistenFn> =>
+    listen<import("../types/update").UpdateProgressEvent>("update-progress", (e) => cb(e.payload)),
 };

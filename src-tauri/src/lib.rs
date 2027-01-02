@@ -1,3 +1,4 @@
+mod android_update;
 mod commands;
 
 use std::sync::Mutex;
@@ -84,6 +85,13 @@ pub fn run() {
             commands::tts::list_tts_voices,
             commands::tts::download_tts_voice,
             commands::tts::delete_tts_voice,
+            commands::update::get_app_version,
+            commands::update::check_for_update,
+            commands::update::download_update,
+            commands::update::can_install_packages,
+            commands::update::request_install_permission,
+            commands::update::install_update,
+            commands::update::get_cached_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Tomo application");

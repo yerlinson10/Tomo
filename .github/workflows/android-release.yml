@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to attach APK to (e.g. v0.1.0, optional)"
+        description: "Release tag to attach APK to (e.g. v0.6.0, optional)"
         required: false
         default: ""
 
@@ -62,16 +62,27 @@ jobs:
       - name: Run tomo-core unit & E2E tests
         run: cargo test --manifest-path src-tauri/Cargo.toml -p tomo-core
 
-      - name: Decode optional release keystore
+      - name: Require release keystore secrets
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "${RUNNER_TEMP}/release.keystore"
-            echo "ANDROID_KEYSTORE_PATH=${RUNNER_TEMP}/release.keystore" >> "$GITHUB_ENV"
-          else
-            echo "No custom ANDROID_KEYSTORE_BASE64 secret configured; using debug signing config."
+          missing=0
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "Missing required secret: ${name}"
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "Release builds must be signed with the Tomo release keystore."
+            exit 1
           fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "${RUNNER_TEMP}/release.keystore"
+          echo "ANDROID_KEYSTORE_PATH=${RUNNER_TEMP}/release.keystore" >> "$GITHUB_ENV"
+          echo "TOMO_REQUIRE_RELEASE_KEYSTORE=1" >> "$GITHUB_ENV"
 
       - name: Cache Sherpa-ONNX Android AAR
         uses: actions/cache@v4
@@ -93,18 +104,90 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          TOMO_REQUIRE_RELEASE_KEYSTORE: "1"
         run: npx tauri android build --apk --target aarch64
 
-      - name: Prepare versioned APK asset
+      - name: Prepare versioned APK asset and latest.json
         id: apk
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_BODY: ${{ github.event.release.body }}
         run: |
-          RAW_TAG="${{ github.event.release.tag_name || inputs.tag || 'v0.1.0' }}"
+          RAW_TAG="${{ github.event.release.tag_name || inputs.tag || '' }}"
+          if [ -z "$RAW_TAG" ]; then
+            echo "A release tag is required to publish update assets."
+            exit 1
+          fi
+
+          VERSION="${RAW_TAG#v}"
+          APP_VERSION="$(node -p "require('./package.json').version")"
+          if [ "$VERSION" != "$APP_VERSION" ]; then
+            echo "Tag ${RAW_TAG} does not match package.json version ${APP_VERSION}."
+            exit 1
+          fi
+
+          MAJOR="${VERSION%%.*}"
+          REST="${VERSION#*.}"
+          MINOR="${REST%%.*}"
+          PATCH="${REST#*.}"
+          EXPECTED_CODE=$((MAJOR * 1000000 + MINOR * 1000 + PATCH))
+
+          PROPS="src-tauri/gen/android/app/tauri.properties"
+          VERSION_NAME="$(grep '^tauri.android.versionName=' "$PROPS" | cut -d= -f2)"
+          VERSION_CODE="$(grep '^tauri.android.versionCode=' "$PROPS" | cut -d= -f2)"
+          if [ "$VERSION_NAME" != "$VERSION" ]; then
+            echo "tauri.properties versionName ${VERSION_NAME} does not match ${VERSION}."
+            exit 1
+          fi
+          if [ "$VERSION_CODE" != "$EXPECTED_CODE" ]; then
+            echo "versionCode ${VERSION_CODE} does not match expected ${EXPECTED_CODE} for ${VERSION}."
+            exit 1
+          fi
+          if [ "$VERSION_CODE" -le 1 ]; then
+            echo "versionCode must be greater than 1."
+            exit 1
+          fi
+
+          PREV_JSON="$(mktemp)"
+          if curl -fsSL "https://github.com/${{ github.repository }}/releases/latest/download/latest.json" -o "$PREV_JSON"; then
+            PREV_CODE="$(python3 -c "import json; print(json.load(open('${PREV_JSON}'))['versionCode'])")"
+            if [ "$VERSION_CODE" -le "$PREV_CODE" ]; then
+              echo "versionCode ${VERSION_CODE} must be greater than published ${PREV_CODE}."
+              exit 1
+            fi
+          else
+            echo "No previous latest.json found; skipping published versionCode comparison."
+          fi
+
           SRC_APK="src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk"
           OUT_APK="Tomo-${RAW_TAG}-android-arm64.apk"
           cp "$SRC_APK" "$OUT_APK"
           ls -lh "$OUT_APK"
+
+          SHA256="$(sha256sum "$OUT_APK" | awk '{print $1}')"
+          APK_URL="https://github.com/${{ github.repository }}/releases/download/${RAW_TAG}/${OUT_APK}"
+
+          python3 - "$VERSION" "$VERSION_CODE" "$APK_URL" "$SHA256" <<'PY'
+          import json, os, sys
+          version, version_code, apk_url, sha256 = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4]
+          notes = os.environ.get("RELEASE_BODY") or f"Tomo {version}"
+          manifest = {
+              "version": version,
+              "versionCode": version_code,
+              "notes": notes.strip() or f"Tomo {version}",
+              "apkUrl": apk_url,
+              "sha256": sha256,
+              "minSdk": 24,
+          }
+          with open("latest.json", "w", encoding="utf-8") as fh:
+              json.dump(manifest, fh, ensure_ascii=False, indent=2)
+              fh.write("\n")
+          PY
+
           echo "apk_path=$OUT_APK" >> "$GITHUB_OUTPUT"
           echo "tag=$RAW_TAG" >> "$GITHUB_OUTPUT"
+          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
+          cat latest.json
 
       - name: Upload APK build artifact
         uses: actions/upload-artifact@v4
@@ -113,9 +196,9 @@ jobs:
           path: ${{ steps.apk.outputs.apk_path }}
           retention-days: 30
 
-      - name: Attach APK to GitHub Release
+      - name: Attach APK and latest.json to GitHub Release
         if: ${{ github.event_name == 'release' || inputs.tag != '' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release upload "${{ steps.apk.outputs.tag }}" "${{ steps.apk.outputs.apk_path }}" --clobber
+          gh release upload "${{ steps.apk.outputs.tag }}" "${{ steps.apk.outputs.apk_path }}" latest.json --clobber

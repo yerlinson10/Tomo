@@ -6,3 +6,4 @@ pub mod remote;
 pub mod search;
 pub mod system;
 pub mod tts;
+pub mod update;

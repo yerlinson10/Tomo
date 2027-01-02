@@ -25,6 +25,27 @@ npm run build
 ANDROID_HOME="$HOME/Android/Sdk" NDK_HOME="$HOME/Android/Sdk/ndk/28.2.13676358" npx tauri android dev
 ```
 
+## Actualizaciones
+
+A partir de **0.6.0**, Tomo busca `latest.json` en la última GitHub Release, descarga el APK en segundo plano y pide instalarlo. La biblioteca, el progreso y los ajustes se conservan porque Android actualiza encima de `com.tomo.reader`.
+
+Las versiones **0.5.0 y anteriores no incluyen el actualizador**. Hay que instalar el APK de 0.6.0 a mano una última vez. Después, cada Release nueva llega sola.
+
+Requisitos de publicación:
+
+1. El repositorio y sus Releases deben ser públicos.
+2. El CI exige el keystore de release (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`). Sin esos secretos el workflow falla; no se firma en debug.
+3. El `versionCode` sale de la versión (`0.6.0` → `6000`) y tiene que ser mayor que el de la Release anterior.
+4. Cada Release publica el APK y `latest.json` con la URL y el SHA-256 del APK.
+
+Para crear el keystore la primera vez (guárdalo fuera del repo):
+
+```bash
+keytool -genkeypair -v -keystore tomo-release.keystore -alias tomo -keyalg RSA -keysize 2048 -validity 10000
+```
+
+Android **siempre** muestra su diálogo de instalación. Tomo no puede instalar en silencio.
+
 ## Historial por fases
 
 1. **Fase 1:** Entorno Tauri v2 + Android, `tomo-core` SQLite FTS5, temas y navegación Atrás.
@@ -32,3 +53,4 @@ ANDROID_HOME="$HOME/Android/Sdk" NDK_HOME="$HOME/Android/Sdk/ndk/28.2.13676358" 
 3. **Fase 3:** Marcadores, subrayados por offset UTF-16 y búsqueda FTS5 (en libro y global).
 4. **Fase 4:** Parser DOCX, pipeline de reflow PDF heurístico y visor "Ver página original".
 5. **Fase 5:** Gutendex, OPDS 1.2/2.0, descargas por streaming e `intent-filter` Android.
+6. **Fase 6:** Actualización automática desde GitHub Releases, con verificación SHA-256 y conservación de datos.

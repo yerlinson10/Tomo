@@ -4,6 +4,7 @@ pub mod importer;
 pub mod models;
 pub mod parsers;
 pub mod remote;
+pub mod update;
 
 pub use error::{AppError, AppResult};
 pub use models::*;
