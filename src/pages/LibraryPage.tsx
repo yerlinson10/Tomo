@@ -2,8 +2,10 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowRight,
+  ArrowUpDown,
   BookMarked,
   Check,
+  ChevronRight,
   FolderPlus,
   Heart,
   LayoutGrid,
@@ -19,25 +21,28 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChapterBlocks } from "../components/home/ChapterBlocks";
-import { ReadingEchoCard } from "../components/home/ReadingEchoCard";
 import { StampStrip } from "../components/home/StampStrip";
 import { AppMenuButton } from "../components/layout/AppMenu";
 import { BottomSheet } from "../components/layout/BottomSheet";
 import { BookCover } from "../components/library/BookCard";
 import { BookEditSheet } from "../components/library/BookEditSheet";
-import { CollectionSheet } from "../components/library/CollectionSheet";
+import { CollectionsView } from "../components/library/CollectionsView";
 import { DownloadBanner } from "../components/library/DownloadBanner";
 import { LibraryGrid } from "../components/library/LibraryGrid";
+import {
+  ConfirmDeleteModal,
+  StatusFeedbackModal,
+} from "../components/ui/FeedbackModal";
 import { useLibrary } from "../hooks/useLibrary";
 import type { useReadingStats } from "../hooks/useReadingStats";
 import { api } from "../lib/ipc";
 import { SnippetText } from "../lib/snippet";
-import type { Highlight } from "../types/annotation";
 import type { BookSummary, Collection, SearchHit } from "../types/book";
 import type { DownloadProgressEvent } from "../types/catalog";
 import type { ReaderTheme } from "../types/settings";
 
 type LibraryFilter = "all" | "favorites" | "read" | "epub" | "pdf";
+type LibrarySort = "recent" | "title" | "progress";
 type StatsSummary = ReturnType<typeof useReadingStats>["summary"];
 
 interface LibraryPageProps {
@@ -57,6 +62,12 @@ interface LibraryPageProps {
   onOpenMenu: () => void;
 }
 
+const SORT_LABELS: Record<LibrarySort, string> = {
+  recent: "Recientes",
+  title: "Título",
+  progress: "Progreso",
+};
+
 export function LibraryPage({
   downloads,
   refreshToken,
@@ -71,7 +82,8 @@ export function LibraryPage({
   onOpenMenu,
 }: LibraryPageProps) {
   const [filter, setFilter] = useState<LibraryFilter>("all");
-  const [layout, setLayout] = useState<"shelf" | "list" | "grid">("shelf");
+  const [sortBy, setSortBy] = useState<LibrarySort>("recent");
+  const [layout, setLayout] = useState<"grid" | "list">("grid");
   const [searchOpen, setSearchOpen] = useState(false);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -86,7 +98,20 @@ export function LibraryPage({
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [echoHighlight, setEchoHighlight] = useState<Highlight | null>(null);
+
+  // Modales de confirmación y feedback
+  const [pendingDelete, setPendingDelete] = useState<{
+    ids: string[];
+    label: string;
+  } | null>(null);
+  const [feedbackModal, setFeedbackModal] = useState<{
+    variant: "added" | "removed";
+    title: string;
+    description: string;
+    bookId?: string | null;
+  } | null>(null);
+
+  const seenReadyDownloadsRef = useRef<Set<string>>(new Set());
   const searchSeqRef = useRef(0);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -104,6 +129,27 @@ export function LibraryPage({
   useEffect(() => {
     void loadCollections();
   }, [refreshToken]);
+
+  // Mostrar modal "Añadido" cuando un libro subido o descargado termina correctamente
+  useEffect(() => {
+    for (const d of downloads) {
+      if (
+        d.stage === "ready" &&
+        d.bookId &&
+        !seenReadyDownloadsRef.current.has(d.downloadId)
+      ) {
+        seenReadyDownloadsRef.current.add(d.downloadId);
+        setFeedbackModal({
+          variant: "added",
+          title: "Añadido",
+          description: `“${d.title}” se añadió correctamente a tu biblioteca.`,
+          bookId: d.bookId,
+        });
+        onDismissDownload(d.downloadId);
+        break;
+      }
+    }
+  }, [downloads, onDismissDownload]);
 
   useEffect(() => {
     if (!collectionId) {
@@ -158,50 +204,46 @@ export function LibraryPage({
     return () => window.clearTimeout(timer);
   }, [searchQuery]);
 
+  const smartCounts = useMemo(
+    () => ({
+      all: books.length,
+      favorites: books.filter((b) => b.isFavorite).length,
+      read: books.filter((b) => b.isRead).length,
+      epub: books.filter((b) => b.format === "epub").length,
+      pdf: books.filter((b) => b.format === "pdf").length,
+    }),
+    [books]
+  );
+
   const sourceBooks = collectionBooks ?? books;
 
   const filteredBooks = useMemo(() => {
-    return sourceBooks.filter((b) => {
+    const list = sourceBooks.filter((b) => {
       if (filter === "favorites") return b.isFavorite;
       if (filter === "read") return b.isRead;
       if (filter === "epub") return b.format === "epub";
       if (filter === "pdf") return b.format === "pdf";
       return true;
     });
-  }, [sourceBooks, filter]);
+
+    if (sortBy === "title") {
+      return [...list].sort((a, b) => a.title.localeCompare(b.title));
+    }
+    if (sortBy === "progress") {
+      return [...list].sort((a, b) => b.progress - a.progress);
+    }
+    return [...list].sort(
+      (a, b) => (b.lastReadAt ?? b.addedAt) - (a.lastReadAt ?? a.addedAt)
+    );
+  }, [sourceBooks, filter, sortBy]);
 
   const isFiltering = filter !== "all" || collectionId !== null;
+  const activeCollection = collections.find((c) => c.id === collectionId) ?? null;
 
   const continueBook = useMemo(() => {
     if (isFiltering || searchQuery.trim() || selectionMode) return null;
     return books.find((b) => b.lastReadAt !== null && !b.isRead) ?? books[0] ?? null;
   }, [books, isFiltering, searchQuery, selectionMode]);
-
-  const shelfBooks = useMemo(() => {
-    if (!continueBook) return filteredBooks;
-    return filteredBooks.filter((b) => b.id !== continueBook.id);
-  }, [filteredBooks, continueBook]);
-
-  useEffect(() => {
-    if (!continueBook) {
-      setEchoHighlight(null);
-      return;
-    }
-    let cancelled = false;
-    api
-      .listBookAnnotations(continueBook.id)
-      .then((res) => {
-        if (cancelled) return;
-        const latest = [...res.highlights].sort((a, b) => b.createdAt - a.createdAt)[0] ?? null;
-        setEchoHighlight(latest);
-      })
-      .catch(() => {
-        if (!cancelled) setEchoHighlight(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [continueBook?.id, refreshToken]);
 
   const toggleSelected = (bookId: string) => {
     setSelectedIds((prev) => {
@@ -215,6 +257,11 @@ export function LibraryPage({
   const exitSelection = () => {
     setSelectionMode(false);
     setSelectedIds(new Set());
+  };
+
+  const cycleSort = () => {
+    const order: LibrarySort[] = ["recent", "title", "progress"];
+    setSortBy((cur) => order[(order.indexOf(cur) + 1) % order.length]);
   };
 
   const handleImport = async () => {
@@ -237,16 +284,39 @@ export function LibraryPage({
     }
   };
 
+  const executeConfirmedDelete = async () => {
+    if (!pendingDelete) return;
+    const { ids, label } = pendingDelete;
+    setPendingDelete(null);
+
+    if (ids.length === 1) {
+      await deleteBook(ids[0]);
+    } else {
+      await api.deleteBooks(ids);
+      await refresh();
+      exitSelection();
+    }
+
+    setFeedbackModal({
+      variant: "removed",
+      title: "Eliminado",
+      description:
+        ids.length === 1
+          ? `“${label}” se eliminó de tu biblioteca.`
+          : `Se eliminaron ${ids.length} libros de tu biblioteca.`,
+    });
+  };
+
   const continuePct = continueBook ? Math.round(continueBook.progress * 100) : 0;
 
   return (
-    <div className="animate-view-enter flex h-full flex-col bg-canvas text-ink">
-      <header className="safe-top bg-canvas px-[var(--spacing-gutter)] pb-2 pt-3">
-        <div className="mx-auto flex max-w-2xl items-center justify-between gap-2">
+    <div className="relative flex h-full flex-col bg-canvas text-ink">
+      <header className="safe-top bg-canvas px-4 pb-2 pt-3">
+        <div className="mx-auto flex h-10 max-w-2xl items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-1">
             <AppMenuButton onOpen={onOpenMenu} />
-            <h1 className="text-[22px] font-bold leading-none tracking-tight text-ink">
-              Tomo
+            <h1 className="text-[24px] font-bold leading-none tracking-tight text-ink">
+              Biblioteca
             </h1>
           </div>
 
@@ -258,7 +328,7 @@ export function LibraryPage({
                 setSearchOpen((v) => !v);
               }}
               className={`btn-icon flex h-10 w-10 items-center justify-center rounded-full ${
-                searchOpen || searchQuery ? "bg-surface text-terracotta" : "text-ink-muted"
+                searchOpen || searchQuery ? "bg-surface text-brand" : "text-ink-muted"
               }`}
               aria-label="Buscar en tus libros"
             >
@@ -269,8 +339,7 @@ export function LibraryPage({
               type="button"
               onClick={onCycleTheme}
               className="btn-icon flex h-10 w-10 items-center justify-center rounded-full text-ink-muted"
-              aria-label="Cambiar tema (Papel, Sepia, Noche)"
-              title={`Tema: ${theme === "light" ? "Papel" : theme === "sepia" ? "Sepia" : "Noche"}`}
+              aria-label="Cambiar tema (Claro, Sepia, Oscuro)"
             >
               {theme === "oled" ? (
                 <Moon className="h-[18px] w-[18px]" />
@@ -280,21 +349,11 @@ export function LibraryPage({
                 <Sun className="h-[18px] w-[18px]" />
               )}
             </button>
-
-            <button
-              type="button"
-              onClick={() => void handleImport()}
-              className="flex h-10 items-center gap-1 rounded-full bg-terracotta-soft px-3.5 text-xs font-semibold text-terracotta transition-transform duration-100 active:scale-95"
-              aria-label="Importar libro"
-            >
-              <Plus className="h-4 w-4" strokeWidth={2.4} />
-              <span>Añadir</span>
-            </button>
           </div>
         </div>
 
         <AnimatePresence initial={false}>
-          {(searchOpen || searchQuery || isFiltering) && (
+          {(searchOpen || searchQuery) && (
             <motion.div
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: "auto" }}
@@ -303,7 +362,7 @@ export function LibraryPage({
               className="mx-auto max-w-2xl overflow-hidden"
             >
               <div className="mt-3 flex items-center gap-2 pb-1">
-                <div className="flex min-w-0 flex-1 items-center gap-2 rounded-[var(--radius-control)] border border-border bg-surface px-3.5 py-2.5 transition-colors focus-within:border-terracotta">
+                <div className="flex min-w-0 flex-1 items-center gap-2 rounded-full border border-border bg-surface-raised px-3.5 py-2.5 transition-colors focus-within:border-brand">
                   <Search className="h-4 w-4 shrink-0 text-ink-subtle" />
                   <input
                     ref={searchInputRef}
@@ -326,22 +385,6 @@ export function LibraryPage({
                     </button>
                   )}
                 </div>
-
-                <button
-                  type="button"
-                  onClick={() => setFiltersOpen(true)}
-                  className="btn-soft relative flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-[var(--radius-control)] text-ink"
-                  aria-label="Filtros"
-                  title="Filtros"
-                >
-                  <SlidersHorizontal className="h-4 w-4" />
-                  {isFiltering && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute right-2 top-2 h-2 w-2 rounded-full bg-terracotta"
-                    />
-                  )}
-                </button>
               </div>
             </motion.div>
           )}
@@ -349,11 +392,11 @@ export function LibraryPage({
       </header>
 
       <main
-        className={`flex-1 overflow-y-auto px-[var(--spacing-gutter)] ${
+        className={`animate-view-enter flex-1 overflow-y-auto px-4 ${
           selectionMode ? "pb-48" : "pb-28"
         }`}
       >
-        <div className="mx-auto max-w-2xl space-y-6 pt-2">
+        <div className="mx-auto max-w-2xl space-y-4 pt-1">
           <DownloadBanner
             downloads={downloads}
             onDismiss={onDismissDownload}
@@ -402,37 +445,70 @@ export function LibraryPage({
               </ul>
             )
           ) : loading ? (
-            <p className="py-12 text-center text-xs text-ink-muted">Cargando tu mesa…</p>
+            <p className="py-12 text-center text-xs text-ink-muted">
+              Cargando biblioteca…
+            </p>
           ) : (
             <>
+              {/* Fila de Colecciones */}
+              <button
+                type="button"
+                onClick={() => setCollectionSheet("manage")}
+                className="flex w-full items-center justify-between border-b border-border py-2.5 text-left transition-opacity active:opacity-70"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-semibold text-ink">
+                    {activeCollection
+                      ? activeCollection.name
+                      : filter !== "all"
+                      ? filter === "favorites"
+                        ? "Favoritos"
+                        : filter === "read"
+                        ? "Terminados"
+                        : filter.toUpperCase()
+                      : "Colecciones"}
+                  </span>
+                  {isFiltering ? (
+                    <span
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setCollectionId(null);
+                        setFilter("all");
+                      }}
+                      className="rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-semibold text-brand"
+                    >
+                      Ver todo
+                    </span>
+                  ) : collections.length > 0 ? (
+                    <span className="tabular-nums text-xs text-ink-subtle">
+                      {collections.length}
+                    </span>
+                  ) : null}
+                </div>
+                <ChevronRight className="h-4 w-4 text-ink-subtle" />
+              </button>
+
+              {/* Indicador semanal */}
               {!selectionMode && !isFiltering && (
                 <section aria-label="Sellos de lectura de la semana">
                   <StampStrip summary={statsSummary} onOpenProgress={onGoProgress} />
                 </section>
               )}
 
+              {/* Último libro leído */}
               {continueBook && books.length > 0 && (
-                <section className="space-y-2.5">
-                  <div className="flex items-center justify-between px-0.5">
-                    <h2 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-subtle">
-                      En tu mesa
-                    </h2>
-                    <span className="tabular-nums text-[11px] font-medium uppercase text-ink-subtle">
-                      {continueBook.format}
-                    </span>
-                  </div>
-
+                <section>
                   <motion.div
-                    initial={{ opacity: 0, y: 8 }}
+                    initial={{ opacity: 0, y: 6 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ type: "spring", stiffness: 320, damping: 28 }}
-                    className="relative overflow-hidden rounded-[var(--radius-sheet)] border border-border bg-surface-raised p-4 shadow-[var(--shadow-sheet)]"
+                    className="relative overflow-hidden rounded-[var(--radius-card)] border border-border bg-surface-raised p-4"
                   >
                     <div
                       aria-hidden="true"
-                      className="pointer-events-none absolute right-5 top-0 h-7 w-5 rounded-b-[4px] bg-terracotta"
+                      className="pointer-events-none absolute right-4 top-0 h-6 w-4 rounded-b-[3px] bg-brand"
                       style={{
-                        clipPath: "polygon(0 0, 100% 0, 100% 100%, 50% 76%, 0 100%)",
+                        clipPath: "polygon(0 0, 100% 0, 100% 100%, 50% 75%, 0 100%)",
                       }}
                     />
 
@@ -446,7 +522,7 @@ export function LibraryPage({
                           onOpenBook(continueBook.id);
                         }
                       }}
-                      className="flex cursor-pointer items-stretch gap-4 pr-6 text-left"
+                      className="flex cursor-pointer items-stretch gap-3.5 pr-5 text-left"
                     >
                       <BookCover
                         title={continueBook.title}
@@ -458,24 +534,22 @@ export function LibraryPage({
 
                       <div className="flex min-w-0 flex-1 flex-col justify-between py-0.5">
                         <div>
-                          <h3 className="line-clamp-2 text-[18px] font-bold leading-snug tracking-tight text-ink">
+                          <h3 className="line-clamp-2 text-[17px] font-bold leading-snug tracking-tight text-ink">
                             {continueBook.title}
                           </h3>
-                          <p className="mt-1 truncate text-xs font-medium text-ink-muted">
+                          <p className="mt-0.5 truncate text-xs font-medium text-ink-muted">
                             {continueBook.author || "Autor desconocido"}
                           </p>
                         </div>
 
-                        <div className="space-y-1 pt-2">
-                          <p className="tabular-nums text-xs font-medium text-ink-subtle">
-                            Cap. {continueBook.currentChapter + 1} de{" "}
-                            {Math.max(1, continueBook.totalChapters)}
-                          </p>
-                        </div>
+                        <p className="tabular-nums text-xs font-medium text-ink-subtle">
+                          Cap. {continueBook.currentChapter + 1} de{" "}
+                          {Math.max(1, continueBook.totalChapters)}
+                        </p>
                       </div>
                     </div>
 
-                    <div className="mt-4 space-y-2">
+                    <div className="mt-3.5 space-y-1.5">
                       <ChapterBlocks
                         totalChapters={continueBook.totalChapters}
                         currentChapter={continueBook.currentChapter}
@@ -496,7 +570,7 @@ export function LibraryPage({
                       whileTap={{ scale: 0.975 }}
                       transition={{ duration: 0.09 }}
                       onClick={() => onOpenBook(continueBook.id)}
-                      className="btn-primary mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-full text-sm font-semibold"
+                      className="btn-primary mt-3.5 flex h-11 w-full items-center justify-center gap-2 rounded-full text-sm font-semibold"
                     >
                       <span>
                         {continueBook.lastReadAt ? "Continuar lectura" : "Empezar a leer"}
@@ -507,167 +581,92 @@ export function LibraryPage({
                 </section>
               )}
 
-              {continueBook && echoHighlight && (
-                <section aria-label="Cita guardada reciente">
-                  <ReadingEchoCard
-                    book={continueBook}
-                    highlight={echoHighlight}
-                    onJump={() =>
-                      onOpenBook(continueBook.id, {
-                        chapterIndex: echoHighlight.chapterIndex,
-                        charOffset: echoHighlight.startOffset,
-                      })
-                    }
-                  />
-                </section>
-              )}
+              {/* Ordenar + Filtros + Vista */}
+              {books.length > 0 && (
+                <div className="flex items-center justify-between pt-1">
+                  <button
+                    type="button"
+                    onClick={cycleSort}
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted active:opacity-70"
+                  >
+                    <ArrowUpDown className="h-3.5 w-3.5 text-ink-subtle" />
+                    <span>
+                      Ordenar:{" "}
+                      <strong className="font-semibold text-brand">
+                        {SORT_LABELS[sortBy]}
+                      </strong>
+                    </span>
+                  </button>
 
-              {books.length === 0 ? (
-                <LibraryGrid
-                  books={[]}
-                  layout="list"
-                  onOpen={(id) => onOpenBook(id)}
-                  onToggleFavorite={(id) => void toggleFavorite(id)}
-                  onRequestDelete={(book) => setMenuBook(book)}
-                  onImport={() => void handleImport()}
-                  onGoExplore={onGoExplore}
-                />
-              ) : (
-                <section className="space-y-3">
-                  <div className="flex items-center justify-between px-0.5">
-                    <div className="flex items-center gap-2">
-                      <h2 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-subtle">
-                        {isFiltering ? "Resultados" : "Estante"}
-                      </h2>
-                      <span className="tabular-nums text-xs text-ink-subtle">
-                        {filteredBooks.length}{" "}
-                        {filteredBooks.length === 1 ? "libro" : "libros"}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => setFiltersOpen(true)}
-                        className={`btn-icon flex h-8 w-8 items-center justify-center rounded-full ${
-                          isFiltering ? "bg-terracotta-soft text-terracotta" : "text-ink-muted"
-                        }`}
-                        aria-label="Filtrar estante"
-                      >
-                        <SlidersHorizontal className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setLayout((l) =>
-                            l === "shelf" ? "grid" : l === "grid" ? "list" : "shelf"
-                          )
-                        }
-                        className="btn-icon flex h-8 w-8 items-center justify-center rounded-full text-ink-muted"
-                        aria-label="Cambiar vista del estante"
-                        title="Cambiar vista"
-                      >
-                        {layout === "list" ? (
-                          <LayoutGrid className="h-4 w-4" />
-                        ) : (
-                          <List className="h-4 w-4" />
-                        )}
-                      </button>
-                    </div>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setFiltersOpen(true)}
+                      className={`btn-icon relative flex h-8 w-8 items-center justify-center rounded-full ${
+                        isFiltering ? "bg-brand-soft text-brand" : "text-ink-muted"
+                      }`}
+                      aria-label="Filtros"
+                    >
+                      <SlidersHorizontal className="h-3.5 w-3.5" />
+                      {isFiltering && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-brand"
+                        />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setLayout((l) => (l === "grid" ? "list" : "grid"))}
+                      className="btn-icon flex h-8 w-8 items-center justify-center rounded-full text-ink-muted"
+                      aria-label="Cambiar vista"
+                    >
+                      {layout === "grid" ? (
+                        <List className="h-4 w-4" />
+                      ) : (
+                        <LayoutGrid className="h-4 w-4" />
+                      )}
+                    </button>
                   </div>
-
-                  {layout === "shelf" && !isFiltering && !selectionMode ? (
-                    shelfBooks.length > 0 ? (
-                      <div className="no-scrollbar -mx-[var(--spacing-gutter)] flex gap-3.5 overflow-x-auto px-[var(--spacing-gutter)] pb-2">
-                        {shelfBooks.map((book) => {
-                          const pct = Math.round(book.progress * 100);
-                          return (
-                            <motion.div
-                              key={book.id}
-                              whileTap={{ scale: 0.96 }}
-                              transition={{ duration: 0.09 }}
-                              className="w-28 shrink-0"
-                            >
-                              <button
-                                type="button"
-                                onClick={() => onOpenBook(book.id)}
-                                onContextMenu={(e) => {
-                                  e.preventDefault();
-                                  setMenuBook(book);
-                                }}
-                                className="w-full text-left"
-                              >
-                                <div className="relative">
-                                  <BookCover
-                                    title={book.title}
-                                    author={book.author}
-                                    format={book.format}
-                                    coverPath={book.coverPath}
-                                    size="shelf"
-                                  />
-                                  {book.isRead ? (
-                                    <span className="absolute left-1.5 top-1.5 rounded-full bg-sage px-1.5 py-0.5 text-[9px] font-semibold text-on-terracotta">
-                                      Leído
-                                    </span>
-                                  ) : pct > 0 ? (
-                                    <span className="tabular-nums absolute bottom-1.5 right-1.5 rounded-full bg-ink/80 px-1.5 py-0.5 text-[9px] font-semibold text-white">
-                                      {pct}%
-                                    </span>
-                                  ) : null}
-                                </div>
-
-                                <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-surface-sunken">
-                                  <div
-                                    className={`h-full rounded-full ${
-                                      book.isRead ? "bg-sage" : "bg-terracotta"
-                                    }`}
-                                    style={{ width: `${Math.max(pct, 0)}%` }}
-                                  />
-                                </div>
-
-                                <p className="mt-1.5 line-clamp-2 text-[13px] font-semibold leading-snug text-ink">
-                                  {book.title}
-                                </p>
-                                <p className="mt-0.5 truncate text-[11px] text-ink-muted">
-                                  {book.author || book.format.toUpperCase()}
-                                </p>
-                              </button>
-                            </motion.div>
-                          );
-                        })}
-                      </div>
-                    ) : (
-                      <div className="rounded-[var(--radius-card)] border border-dashed border-border-strong bg-surface/50 px-4 py-5 text-center">
-                        <p className="text-xs text-ink-muted">
-                          Añade más EPUB, PDF o DOCX para llenar tu estante.
-                        </p>
-                      </div>
-                    )
-                  ) : (
-                    <LibraryGrid
-                      books={filteredBooks}
-                      layout={layout === "grid" ? "grid" : "list"}
-                      selectionMode={selectionMode}
-                      selectedIds={selectedIds}
-                      onOpen={(id) => onOpenBook(id)}
-                      onToggleFavorite={(id) => void toggleFavorite(id)}
-                      onRequestDelete={(book) => setMenuBook(book)}
-                      onLongPress={(book) => {
-                        setSelectionMode(true);
-                        setSelectedIds(new Set([book.id]));
-                      }}
-                      onToggleSelect={toggleSelected}
-                      onImport={() => void handleImport()}
-                      onGoExplore={onGoExplore}
-                    />
-                  )}
-                </section>
+                </div>
               )}
+
+              <LibraryGrid
+                books={filteredBooks}
+                layout={layout}
+                selectionMode={selectionMode}
+                selectedIds={selectedIds}
+                onOpen={(id) => onOpenBook(id)}
+                onToggleFavorite={(id) => void toggleFavorite(id)}
+                onRequestDelete={(book) => setMenuBook(book)}
+                onLongPress={(book) => {
+                  setSelectionMode(true);
+                  setSelectedIds(new Set([book.id]));
+                }}
+                onToggleSelect={toggleSelected}
+                onImport={() => void handleImport()}
+                onGoExplore={onGoExplore}
+              />
             </>
           )}
         </div>
       </main>
 
+      {/* Botón flotante (+) en esquina inferior DERECHA */}
+      {!selectionMode && (
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.92 }}
+          transition={{ duration: 0.1 }}
+          onClick={() => void handleImport()}
+          aria-label="Añadir libro"
+          className="fixed bottom-[72px] right-4 z-30 flex h-12 w-12 items-center justify-center rounded-full bg-brand text-brand-fg shadow-[var(--shadow-pill)] safe-bottom"
+        >
+          <Plus className="h-6 w-6" strokeWidth={2.3} />
+        </motion.button>
+      )}
+
+      {/* Detalles del libro */}
       <BottomSheet
         open={menuBook !== null}
         onClose={() => setMenuBook(null)}
@@ -774,8 +773,9 @@ export function LibraryPage({
               <button
                 type="button"
                 onClick={() => {
-                  void deleteBook(menuBook.id);
+                  const target = menuBook;
                   setMenuBook(null);
+                  setPendingDelete({ ids: [target.id], label: target.title });
                 }}
                 className="flex w-full items-center gap-3 rounded-[var(--radius-control)] border border-rust px-4 py-3 text-left text-sm font-medium text-rust transition-transform active:scale-[0.98]"
               >
@@ -808,25 +808,57 @@ export function LibraryPage({
         }}
       />
 
-      <CollectionSheet
+      {/* Vista completa de Colecciones con iconos personalizables */}
+      <CollectionsView
         open={collectionSheet !== null}
+        mode={collectionSheet ?? "manage"}
         collections={collections}
+        counts={smartCounts}
         onClose={() => setCollectionSheet(null)}
         onCreate={async (name) => {
-          await api.createCollection(name);
+          const created = await api.createCollection(name);
+          await loadCollections();
+          return created;
+        }}
+        onRename={async (id, name) => {
+          await api.renameCollection(id, name);
           await loadCollections();
         }}
-        onPick={(collection) => {
+        onDelete={async (id) => {
+          await api.deleteCollection(id);
+          if (collectionId === id) setCollectionId(null);
+          await loadCollections();
+          setFeedbackModal({
+            variant: "removed",
+            title: "Eliminado",
+            description: "La colección se eliminó correctamente.",
+          });
+        }}
+        onSelectSmartFilter={(smart) => {
+          setCollectionId(null);
+          setFilter(smart);
+        }}
+        onSelectCollection={(collection) => {
           if (collectionSheet === "assign") {
+            const count = selectedIds.size;
             void api
               .addBooksToCollection(collection.id, Array.from(selectedIds))
               .then(() => loadCollections())
               .then(() => {
                 setCollectionSheet(null);
                 exitSelection();
+                setFeedbackModal({
+                  variant: "added",
+                  title: "Añadido",
+                  description:
+                    count === 1
+                      ? `El libro se añadió a “${collection.name}”.`
+                      : `Se añadieron ${count} libros a “${collection.name}”.`,
+                });
               });
             return;
           }
+          setFilter("all");
           setCollectionId(collection.id);
           setCollectionSheet(null);
         }}
@@ -856,48 +888,13 @@ export function LibraryPage({
                   onClick={() => setFilter(id)}
                   className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-all duration-150 active:scale-95 ${
                     filter === id
-                      ? "border-transparent bg-ink text-surface-raised"
+                      ? "border-transparent bg-brand text-brand-fg"
                       : "border-border bg-surface text-ink-muted hover:text-ink"
                   }`}
                 >
                   {label}
                 </button>
               ))}
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <p className="text-xs font-medium text-ink-muted">Colecciones</p>
-            <div className="flex flex-wrap gap-2">
-              {collections.map((collection) => (
-                <button
-                  key={collection.id}
-                  type="button"
-                  onClick={() =>
-                    setCollectionId((cur) =>
-                      cur === collection.id ? null : collection.id
-                    )
-                  }
-                  className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-all duration-150 active:scale-95 ${
-                    collectionId === collection.id
-                      ? "border-transparent bg-ink text-surface-raised"
-                      : "border-border bg-surface text-ink-muted hover:text-ink"
-                  }`}
-                >
-                  {collection.name}
-                </button>
-              ))}
-              <button
-                type="button"
-                onClick={() => {
-                  setFiltersOpen(false);
-                  setCollectionSheet("manage");
-                }}
-                className="btn-soft flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium"
-              >
-                <FolderPlus className="h-3.5 w-3.5" />
-                Gestionar colecciones
-              </button>
             </div>
           </div>
 
@@ -926,7 +923,7 @@ export function LibraryPage({
       </BottomSheet>
 
       {selectionMode && (
-        <div className="fixed bottom-20 left-0 right-0 z-30 px-4 pb-2">
+        <div className="fixed bottom-16 left-0 right-0 z-30 px-4 pb-2">
           <div className="mx-auto max-w-2xl rounded-[var(--radius-sheet)] border border-border bg-surface-raised p-3 shadow-[var(--shadow-pill)]">
             <div className="mb-2 flex items-center justify-between gap-2 px-1">
               <button
@@ -947,7 +944,7 @@ export function LibraryPage({
                 onClick={() => setCollectionSheet("assign")}
                 className="btn-soft flex flex-col items-center gap-1 rounded-[var(--radius-control)] py-2.5 text-[11px] font-semibold disabled:opacity-50"
               >
-                <FolderPlus className="h-4 w-4 text-terracotta" />
+                <FolderPlus className="h-4 w-4 text-brand" />
                 Colección
               </button>
               <button
@@ -961,16 +958,20 @@ export function LibraryPage({
                 }}
                 className="btn-soft flex flex-col items-center gap-1 rounded-[var(--radius-control)] py-2.5 text-[11px] font-semibold disabled:opacity-50"
               >
-                <Check className="h-4 w-4 text-sage" />
+                <Check className="h-4 w-4 text-brand" />
                 Leído
               </button>
               <button
                 type="button"
                 disabled={selectedIds.size === 0}
                 onClick={() => {
-                  void api.deleteBooks(Array.from(selectedIds)).then(() => {
-                    void refresh();
-                    exitSelection();
+                  const ids = Array.from(selectedIds);
+                  setPendingDelete({
+                    ids,
+                    label:
+                      ids.length === 1
+                        ? books.find((b) => b.id === ids[0])?.title ?? "este libro"
+                        : `${ids.length} libros`,
                   });
                 }}
                 className="flex flex-col items-center gap-1 rounded-[var(--radius-control)] border border-rust py-2.5 text-[11px] font-semibold text-rust disabled:opacity-50"
@@ -982,6 +983,40 @@ export function LibraryPage({
           </div>
         </div>
       )}
+
+      {/* Modal de confirmación para eliminar */}
+      <ConfirmDeleteModal
+        open={pendingDelete !== null}
+        title={
+          pendingDelete && pendingDelete.ids.length > 1
+            ? `¿Eliminar ${pendingDelete.ids.length} libros?`
+            : "¿Eliminar de la biblioteca?"
+        }
+        description={
+          pendingDelete
+            ? pendingDelete.ids.length > 1
+              ? "Estos libros se eliminarán de tu biblioteca."
+              : `“${pendingDelete.label}” se eliminará de tu biblioteca.`
+            : ""
+        }
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => void executeConfirmedDelete()}
+      />
+
+      {/* Modales de confirmación: Añadido / Eliminado */}
+      <StatusFeedbackModal
+        open={feedbackModal !== null}
+        variant={feedbackModal?.variant ?? "added"}
+        title={feedbackModal?.title ?? ""}
+        description={feedbackModal?.description ?? ""}
+        actionLabel={feedbackModal?.bookId ? "Abrir libro" : undefined}
+        onAction={
+          feedbackModal?.bookId
+            ? () => onOpenBook(feedbackModal.bookId!)
+            : undefined
+        }
+        onClose={() => setFeedbackModal(null)}
+      />
     </div>
   );
 }

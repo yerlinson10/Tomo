@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { BookmarkCheck, BookOpen, Compass, Menu, Settings, X } from "lucide-react";
+import { BookmarkCheck, BookOpen, Compass, Home, Menu, Settings, X } from "lucide-react";
 import { useAndroidBack } from "../../hooks/useAndroidBack";
 import type { AppTab } from "./BottomNav";
 
@@ -29,9 +29,10 @@ interface AppMenuProps {
 }
 
 const ITEMS: Array<{ id: AppTab; label: string; icon: typeof BookOpen }> = [
-  { id: "library", label: "Leer", icon: BookOpen },
+  { id: "home", label: "Inicio", icon: Home },
+  { id: "library", label: "Biblioteca", icon: BookOpen },
   { id: "explore", label: "Explorar", icon: Compass },
-  { id: "progress", label: "Cuaderno y sellos", icon: BookmarkCheck },
+  { id: "progress", label: "Cuaderno", icon: BookmarkCheck },
   { id: "settings", label: "Ajustes", icon: Settings },
 ];
 

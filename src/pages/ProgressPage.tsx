@@ -57,11 +57,11 @@ export function ProgressPage({
 
   return (
     <div className="flex h-full flex-col bg-canvas text-ink">
-      <header className="safe-top bg-canvas px-[var(--spacing-gutter)] pb-2 pt-3">
-        <div className="mx-auto flex max-w-2xl items-center justify-between">
+      <header className="safe-top bg-canvas px-4 pb-2 pt-3">
+        <div className="mx-auto flex h-10 max-w-2xl items-center justify-between">
           <div className="flex min-w-0 items-center gap-1">
             <AppMenuButton onOpen={onOpenMenu} />
-            <h1 className="text-[22px] font-bold tracking-tight text-ink">
+            <h1 className="text-[24px] font-bold leading-none tracking-tight text-ink">
               Cuaderno
             </h1>
           </div>
@@ -74,7 +74,7 @@ export function ProgressPage({
         </div>
       </header>
 
-      <main className="flex-1 overflow-y-auto px-[var(--spacing-gutter)] pb-28">
+      <main className="animate-view-enter flex-1 overflow-y-auto px-4 pb-28">
         <div className="mx-auto max-w-2xl space-y-5 py-3">
           <motion.section
             initial={{ opacity: 0, y: 10 }}
@@ -119,14 +119,24 @@ export function ProgressPage({
             </div>
           </motion.section>
 
-          <section className="space-y-2">
+          <motion.section
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ type: "spring", stiffness: 320, damping: 28, delay: 0.05 }}
+            className="space-y-2"
+          >
             <h2 className="px-0.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-subtle">
               Sellos de esta semana
             </h2>
             <StampStrip summary={summary} />
-          </section>
+          </motion.section>
 
-          <section className="card-tactile grid grid-cols-3 divide-x divide-border rounded-[var(--radius-card)] py-3.5">
+          <motion.section
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ type: "spring", stiffness: 320, damping: 28, delay: 0.1 }}
+            className="card-tactile grid grid-cols-3 divide-x divide-border rounded-[var(--radius-card)] py-3.5"
+          >
             <div className="px-3.5">
               <p className="tabular-nums text-lg font-bold text-ink">
                 {summary.totalMinutesEver}m
@@ -145,9 +155,14 @@ export function ProgressPage({
               </p>
               <p className="mt-0.5 text-[11px] text-ink-muted">Terminados</p>
             </div>
-          </section>
+          </motion.section>
 
-          <section className="card-tactile rounded-[var(--radius-card)] p-4">
+          <motion.section
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ type: "spring", stiffness: 320, damping: 28, delay: 0.14 }}
+            className="card-tactile rounded-[var(--radius-card)] p-4"
+          >
             <div className="mb-3 flex items-center gap-2">
               <Target className="h-4 w-4 text-terracotta" />
               <h2 className="text-xs font-semibold text-ink-muted">
@@ -173,9 +188,14 @@ export function ProgressPage({
                 );
               })}
             </div>
-          </section>
+          </motion.section>
 
-          <section className="space-y-2">
+          <motion.section
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ type: "spring", stiffness: 320, damping: 28, delay: 0.18 }}
+            className="space-y-2"
+          >
             <h2 className="px-0.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-subtle">
               Sellos coleccionables
             </h2>
@@ -203,7 +223,7 @@ export function ProgressPage({
                 </div>
               ))}
             </div>
-          </section>
+          </motion.section>
         </div>
       </main>
     </div>

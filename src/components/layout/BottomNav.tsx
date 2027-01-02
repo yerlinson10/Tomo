@@ -1,7 +1,7 @@
 import { motion } from "framer-motion";
-import { BookmarkCheck, BookOpen, Compass } from "lucide-react";
+import { BookmarkCheck, BookOpen, Compass, Home } from "lucide-react";
 
-export type AppTab = "library" | "explore" | "progress" | "settings";
+export type AppTab = "home" | "library" | "explore" | "progress" | "settings";
 
 interface BottomNavProps {
   activeTab: AppTab;
@@ -10,7 +10,8 @@ interface BottomNavProps {
 }
 
 const TABS: Array<{ id: AppTab; label: string; icon: typeof BookOpen }> = [
-  { id: "library", label: "Leer", icon: BookOpen },
+  { id: "home", label: "Inicio", icon: Home },
+  { id: "library", label: "Biblioteca", icon: BookOpen },
   { id: "explore", label: "Explorar", icon: Compass },
   { id: "progress", label: "Cuaderno", icon: BookmarkCheck },
 ];
@@ -34,12 +35,11 @@ export function BottomNav({ activeTab, streak, onSelect }: BottomNavProps) {
                 active ? "text-brand" : "text-ink-subtle hover:text-ink-muted"
               }`}
             >
-              {/* Indicador superior minimalista animado */}
               {active && (
                 <motion.span
                   layoutId="tomo-tab-indicator"
                   transition={{ type: "spring", stiffness: 460, damping: 36 }}
-                  className="absolute top-0 h-[2.5px] w-10 rounded-b-full bg-brand"
+                  className="absolute top-0 h-[2.5px] w-9 rounded-b-full bg-brand"
                 />
               )}
 
@@ -49,7 +49,7 @@ export function BottomNav({ activeTab, streak, onSelect }: BottomNavProps) {
                 className="relative flex items-center justify-center"
               >
                 <Icon
-                  className="h-[21px] w-[21px]"
+                  className="h-[20px] w-[20px]"
                   strokeWidth={active ? 2.2 : 1.75}
                 />
                 {id === "progress" && streak > 0 && (

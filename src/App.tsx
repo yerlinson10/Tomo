@@ -9,6 +9,7 @@ import { useReadingStats } from "./hooks/useReadingStats";
 import { dispatchBackPress } from "./lib/backNavigation";
 import { api, events } from "./lib/ipc";
 import { ExplorePage } from "./pages/ExplorePage";
+import { HomePage } from "./pages/HomePage";
 import { LibraryPage } from "./pages/LibraryPage";
 import { ProgressPage } from "./pages/ProgressPage";
 import { ReaderPage } from "./pages/ReaderPage";
@@ -23,7 +24,11 @@ declare global {
 }
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<AppTab>("library");
+  const [activeTab, setActiveTab] = useState<AppTab>("home");
+  const [exploreRequest, setExploreRequest] = useState<{
+    query: string;
+    nonce: number;
+  } | null>(null);
   const [openBookId, setOpenBookId] = useState<string | null>(null);
   const [initialJump, setInitialJump] = useState<{
     chapterIndex: number;
@@ -134,9 +139,45 @@ export default function App() {
     }
   }, [knownBooks]);
 
+  const handleGoExplore = useCallback((initialQuery?: string) => {
+    if (initialQuery !== undefined) {
+      setExploreRequest((prev) => ({
+        query: initialQuery,
+        nonce: (prev?.nonce ?? 0) + 1,
+      }));
+    }
+    setActiveTab("explore");
+  }, []);
+
   return (
     <div className="relative flex h-full flex-col overflow-hidden bg-app text-fg">
       {/* Keep main tabs mounted so scroll & search state persist instantaneously */}
+      <div className={activeTab === "home" ? "h-full" : "hidden"}>
+        <HomePage
+          books={knownBooks}
+          downloads={downloads}
+          theme={settings.theme}
+          statsSummary={summary}
+          onCycleTheme={cycleTheme}
+          onDownload={(book) => {
+            void startDownload(
+              book.title,
+              book.downloadUrl,
+              book.format,
+              book.sourceId
+            );
+          }}
+          onDismissDownload={dismiss}
+          onOpenBook={(id) => {
+            setInitialJump(null);
+            setOpenBookId(id);
+          }}
+          onGoExplore={handleGoExplore}
+          onGoLibrary={() => setActiveTab("library")}
+          onOpenMenu={() => setMenuOpen(true)}
+        />
+      </div>
+
       <div className={activeTab === "library" ? "h-full" : "hidden"}>
         <LibraryPage
           downloads={downloads}
@@ -149,7 +190,7 @@ export default function App() {
             setInitialJump(jump ?? null);
             setOpenBookId(id);
           }}
-          onGoExplore={() => setActiveTab("explore")}
+          onGoExplore={() => handleGoExplore()}
           onGoProgress={() => setActiveTab("progress")}
           onBooksLoaded={setKnownBooks}
           onOpenMenu={() => setMenuOpen(true)}
@@ -160,6 +201,7 @@ export default function App() {
         <ExplorePage
           onOpenMenu={() => setMenuOpen(true)}
           downloads={downloads}
+          externalSearch={exploreRequest}
           onDownload={(book) => {
             void startDownload(
               book.title,

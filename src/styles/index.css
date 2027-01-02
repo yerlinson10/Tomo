@@ -2,6 +2,8 @@
 @import "./themes.css";
 @import "./reader.css";
 
+@custom-variant dark (&:where(.dark, [data-theme="dark"], [data-theme="oled"], .dark *, [data-theme="dark"] *, [data-theme="oled"] *));
+
 @theme inline {
   --color-canvas:            var(--bg-canvas);
   --color-surface:           var(--bg-surface);
@@ -305,6 +307,22 @@
 @keyframes loading-slide {
   0% { transform: translateX(-100%); }
   100% { transform: translateX(260%); }
+}
+
+@keyframes skeleton-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--bg-surface-raised) 25%,
+    var(--bg-surface-sunken) 50%,
+    var(--bg-surface-raised) 75%
+  );
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.35s ease-in-out infinite;
 }
 
 .animate-backdrop-in {
