@@ -1226,18 +1226,36 @@ export function ReaderPage({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() =>
-              speakText(
-                "Hola, así suena Tomo al leer tus libros en voz alta.",
-                speakOptions(undefined, (msg) => showToast(msg))
-              )
-            }
-            className="btn-soft w-full rounded-2xl py-3 text-sm font-semibold"
-          >
-            Escuchar prueba
-          </button>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                stopSpeaking();
+                speakText(
+                  "Hola, así suena tu voz con internet en Tomo.",
+                  speakOptions(undefined, (msg) => showToast(msg))
+                );
+              }}
+              className="btn-soft flex items-center justify-center gap-1.5 rounded-2xl px-3 py-2.5 text-xs font-semibold"
+            >
+              <Play className="h-3.5 w-3.5 shrink-0" />
+              <span>Probar con internet</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                stopSpeaking();
+                speakText("Hola, así suena tu voz sin internet en Tomo.", {
+                  ...speakOptions(undefined, (msg) => showToast(msg)),
+                  onlineVoiceSelection: `system:${appSettings.ttsVoiceUri || ""}`,
+                });
+              }}
+              className="btn-soft flex items-center justify-center gap-1.5 rounded-2xl px-3 py-2.5 text-xs font-semibold"
+            >
+              <Play className="h-3.5 w-3.5 shrink-0" />
+              <span>Probar sin internet</span>
+            </button>
+          </div>
         </div>
       </BottomSheet>
     </div>

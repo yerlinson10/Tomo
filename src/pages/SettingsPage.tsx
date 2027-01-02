@@ -196,26 +196,48 @@ export function SettingsPage({
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={() => {
-                setTtsError(null);
-                stopSpeaking();
-                speakText("Hola, así suena Tomo al leer tus libros en voz alta.", {
-                  rate: appSettings.ttsRate,
-                  voiceUri: appSettings.ttsVoiceUri,
-                  lang: appSettings.ttsLang,
-                  onlineVoiceSelection: appSettings.ttsOnlineVoiceId,
-                  offlineVoice: null,
-                  installedOfflineVoices: [],
-                  onError: (msg) => setTtsError(msg),
-                });
-              }}
-              className="btn-soft mt-3 flex w-full items-center justify-center gap-2 rounded-2xl py-2.5 text-sm font-semibold"
-            >
-              <Play className="h-4 w-4" />
-              Escuchar prueba
-            </button>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setTtsError(null);
+                  stopSpeaking();
+                  speakText("Hola, así suena tu voz con internet en Tomo.", {
+                    rate: appSettings.ttsRate,
+                    voiceUri: appSettings.ttsVoiceUri,
+                    lang: appSettings.ttsLang,
+                    onlineVoiceSelection: appSettings.ttsOnlineVoiceId,
+                    offlineVoice: null,
+                    installedOfflineVoices: [],
+                    onError: (msg) => setTtsError(msg),
+                  });
+                }}
+                className="btn-soft flex items-center justify-center gap-1.5 rounded-2xl px-3 py-2.5 text-xs font-semibold"
+              >
+                <Play className="h-3.5 w-3.5 shrink-0" />
+                <span>Probar con internet</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setTtsError(null);
+                  stopSpeaking();
+                  speakText("Hola, así suena tu voz sin internet en Tomo.", {
+                    rate: appSettings.ttsRate,
+                    voiceUri: appSettings.ttsVoiceUri,
+                    lang: appSettings.ttsLang,
+                    onlineVoiceSelection: `system:${appSettings.ttsVoiceUri || ""}`,
+                    offlineVoice: null,
+                    installedOfflineVoices: [],
+                    onError: (msg) => setTtsError(msg),
+                  });
+                }}
+                className="btn-soft flex items-center justify-center gap-1.5 rounded-2xl px-3 py-2.5 text-xs font-semibold"
+              >
+                <Play className="h-3.5 w-3.5 shrink-0" />
+                <span>Probar sin internet</span>
+              </button>
+            </div>
           </section>
 
           <section className="card-tactile rounded-2xl p-4">
