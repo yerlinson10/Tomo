@@ -12,6 +12,7 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import com.k2fsa.sherpa.onnx.OfflineTts
 import com.k2fsa.sherpa.onnx.OfflineTtsConfig
+import com.k2fsa.sherpa.onnx.OfflineTtsKokoroModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig
 import org.json.JSONObject
@@ -142,6 +143,119 @@ class OfflineTtsBridge(
       } catch (t: Throwable) {
         if (generation.get() == gen) {
           dispatchEvent(requestId, "error", t.message ?: "Error al sintetizar voz offline")
+        }
+      } finally {
+        if (activeTrack === track) {
+          activeTrack = null
+        }
+        try {
+          track?.stop()
+        } catch (_: Throwable) {
+        }
+        try {
+          track?.release()
+        } catch (_: Throwable) {
+        }
+      }
+    }
+  }
+
+  @JavascriptInterface
+  fun speakKokoro(
+    requestId: Int,
+    modelPath: String,
+    voicesPath: String,
+    tokensPath: String,
+    dataDir: String,
+    lang: String,
+    speakerId: Int,
+    text: String,
+    speed: Float,
+  ) {
+    val gen = generation.incrementAndGet()
+    stopAudioAndSystem()
+
+    val cleanText = text.replace(Regex("\\s+"), " ").trim()
+    if (cleanText.isEmpty()) {
+      dispatchEvent(requestId, "end", null)
+      return
+    }
+
+    val safeSpeed = speed.coerceIn(0.5f, 2.0f)
+    executor.execute {
+      if (generation.get() != gen) return@execute
+      var track: AudioTrack? = null
+      try {
+        val tts = getOrCreateKokoro(modelPath, voicesPath, tokensPath, dataDir, lang)
+        if (generation.get() != gen) return@execute
+
+        val sampleRate = tts.sampleRate()
+        val minBuf = AudioTrack.getMinBufferSize(
+          sampleRate,
+          AudioFormat.CHANNEL_OUT_MONO,
+          AudioFormat.ENCODING_PCM_FLOAT,
+        ).coerceAtLeast(sampleRate * 4 / 5)
+
+        track = AudioTrack.Builder()
+          .setAudioAttributes(
+            AudioAttributes.Builder()
+              .setUsage(AudioAttributes.USAGE_MEDIA)
+              .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+              .build()
+          )
+          .setAudioFormat(
+            AudioFormat.Builder()
+              .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
+              .setSampleRate(sampleRate)
+              .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+              .build()
+          )
+          .setBufferSizeInBytes(minBuf)
+          .setTransferMode(AudioTrack.MODE_STREAM)
+          .build()
+
+        activeTrack = track
+        track.play()
+
+        var samplesWritten = 0L
+        tts.generateWithCallback(text = cleanText, sid = speakerId, speed = safeSpeed) { samples ->
+          if (generation.get() != gen) {
+            0
+          } else {
+            var offset = 0
+            while (offset < samples.size && generation.get() == gen) {
+              val written = track.write(
+                samples,
+                offset,
+                samples.size - offset,
+                AudioTrack.WRITE_BLOCKING,
+              )
+              if (written <= 0) break
+              offset += written
+              samplesWritten += written.toLong()
+            }
+            if (generation.get() == gen) 1 else 0
+          }
+        }
+
+        if (generation.get() == gen) {
+          val playHead = track.playbackHeadPosition.toLong() and 0xFFFFFFFFL
+          val remainingFrames = (samplesWritten - playHead).coerceAtLeast(0L)
+          val remainingMs = (remainingFrames * 1000L / sampleRate).coerceAtMost(2000L)
+          if (remainingMs > 0) {
+            val deadline = System.currentTimeMillis() + remainingMs + 40L
+            while (generation.get() == gen && System.currentTimeMillis() < deadline) {
+              Thread.sleep(25L)
+            }
+          }
+        }
+
+        if (generation.get() == gen) {
+          dispatchEvent(requestId, "end", null)
+        }
+      } catch (t: Throwable) {
+        if (generation.get() == gen) {
+          dispatchEvent(requestId, "error", t.message ?: "Error al sintetizar Kokoro-82M")
         }
       } finally {
         if (activeTrack === track) {
@@ -312,6 +426,52 @@ class OfflineTtsBridge(
           model = modelPath,
           tokens = tokensPath,
           dataDir = dataDir,
+        ),
+        numThreads = 2,
+        debug = false,
+        provider = "cpu",
+      ),
+      maxNumSentences = 1,
+    )
+    val created = OfflineTts(assetManager = null, config = config)
+    piperTts = created
+    piperKey = key
+    return created
+  }
+
+  private fun getOrCreateKokoro(
+    modelPath: String,
+    voicesPath: String,
+    tokensPath: String,
+    dataDir: String,
+    lang: String,
+  ): OfflineTts {
+    val key = "kokoro|$modelPath|$voicesPath|$tokensPath|$dataDir|$lang"
+    val existing = piperTts
+    if (existing != null && piperKey == key) {
+      return existing
+    }
+
+    require(File(modelPath).isFile) { "Modelo Kokoro no encontrado: $modelPath" }
+    require(File(voicesPath).isFile) { "voices.bin no encontrado: $voicesPath" }
+    require(File(tokensPath).isFile) { "tokens.txt no encontrado: $tokensPath" }
+    require(File(dataDir).isDirectory) { "espeak-ng-data no encontrado: $dataDir" }
+
+    try {
+      existing?.free()
+    } catch (_: Throwable) {
+    }
+    piperTts = null
+    piperKey = ""
+
+    val config = OfflineTtsConfig(
+      model = OfflineTtsModelConfig(
+        kokoro = OfflineTtsKokoroModelConfig(
+          model = modelPath,
+          voices = voicesPath,
+          tokens = tokensPath,
+          dataDir = dataDir,
+          lang = lang,
         ),
         numThreads = 2,
         debug = false,

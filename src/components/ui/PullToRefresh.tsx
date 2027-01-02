@@ -1,5 +1,6 @@
 import { Loader2, RefreshCw } from "lucide-react";
 import { type ReactNode, type RefObject, useRef, useState } from "react";
+import { triggerEinkRefresh } from "../../lib/eink";
 import { haptic } from "../../lib/haptics";
 
 interface PullToRefreshProps {
@@ -70,6 +71,7 @@ export function PullToRefresh({
       setPullY(46);
       try {
         await onRefresh();
+        triggerEinkRefresh("full");
       } finally {
         setRefreshing(false);
         setPullY(0);

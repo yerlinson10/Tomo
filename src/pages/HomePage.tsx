@@ -4,6 +4,7 @@ import {
   ArrowRight,
   BookMarked,
   BookOpen,
+  Feather,
   Moon,
   Search,
   Sparkles,
@@ -548,12 +549,14 @@ export function HomePage({
               type="button"
               onClick={onCycleTheme}
               className="btn-icon flex h-10 w-10 items-center justify-center rounded-full text-ink-muted"
-              aria-label="Cambiar tema (Claro, Sepia, Oscuro)"
+              aria-label="Cambiar tema (Claro, Sepia, Oscuro, Tinta)"
             >
               {theme === "oled" ? (
                 <Moon className="h-[18px] w-[18px]" />
               ) : theme === "sepia" ? (
                 <BookMarked className="h-[18px] w-[18px]" />
+              ) : theme === "eink" ? (
+                <Feather className="h-[18px] w-[18px]" />
               ) : (
                 <Sun className="h-[18px] w-[18px]" />
               )}
@@ -737,7 +740,7 @@ export function HomePage({
                       whileTap={{ scale: 0.97 }}
                       transition={{ duration: 0.09 }}
                       onClick={() => onGoExplore(cat.query)}
-                      className={`relative flex h-[92px] w-[172px] shrink-0 flex-col justify-between overflow-hidden rounded-[var(--radius-card)] border border-border p-3.5 text-left ${cat.accentBg}`}
+                      className={`eink-monochrome relative flex h-[92px] w-[172px] shrink-0 flex-col justify-between overflow-hidden rounded-[var(--radius-card)] border border-border p-3.5 text-left ${cat.accentBg}`}
                     >
                       <div className="relative z-10">
                         <p className="text-sm font-bold text-ink">{cat.label}</p>

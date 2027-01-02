@@ -22,55 +22,78 @@ export function OpdsManagerSheet({
 }: OpdsManagerSheetProps) {
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    const trimmedName = name.trim();
+    let trimmedUrl = url.trim();
+    if (!trimmedName) {
+      setError("Escribe un nombre para el catálogo.");
+      return;
+    }
+    if (!trimmedUrl) {
+      setError("Escribe la URL del feed OPDS.");
+      return;
+    }
+    if (!/^https?:\/\//i.test(trimmedUrl)) {
+      trimmedUrl = `https://${trimmedUrl}`;
+    }
+    setSubmitting(true);
     try {
-      await onAdd(name, url);
+      await onAdd(trimmedName, trimmedUrl);
       setName("");
       setUrl("");
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSubmitting(false);
     }
   };
 
   return (
     <BottomSheet open={open} onClose={onClose} title="Catálogos OPDS">
-      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-2 pb-4">
+      <p className="pb-3 text-xs leading-relaxed text-ink-muted">
+        Conecta cualquier servidor compatible con OPDS 1.2 o 2.0 (Calibre-Web,
+        Kavita, Komga o bibliotecas abiertas).
+      </p>
+      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-2.5 pb-4">
         <input
           type="text"
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="Nombre (ej. Standard Ebooks)"
-          className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-fg outline-none placeholder:text-muted"
+          placeholder="Nombre (ej. Mi Calibre)"
+          className="w-full rounded-xl border border-border bg-surface-raised px-3.5 py-2.5 text-xs text-ink outline-none placeholder:text-ink-subtle focus:border-brand"
         />
         <input
-          type="url"
+          type="text"
+          inputMode="url"
           value={url}
           onChange={(e) => setUrl(e.target.value)}
-          placeholder="https://.../opds"
-          className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-fg outline-none placeholder:text-muted"
+          placeholder="https://servidor.com/opds"
+          className="w-full rounded-xl border border-border bg-surface-raised px-3.5 py-2.5 text-xs text-ink outline-none placeholder:text-ink-subtle focus:border-brand"
         />
-        {error && <p className="text-[11px] text-[var(--danger)]">{error}</p>}
+        {error && <p className="text-[11px] text-rust">{error}</p>}
         <button
           type="submit"
-          className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent py-2 text-xs font-medium"
+          disabled={submitting}
+          className="btn-primary flex w-full items-center justify-center gap-1.5 rounded-full py-2.5 text-xs font-semibold disabled:opacity-60"
         >
           <Plus className="h-4 w-4" />
-          <span>Añadir catálogo</span>
+          <span>{submitting ? "Añadiendo…" : "Añadir catálogo OPDS"}</span>
         </button>
       </form>
 
-      <ul className="divide-y divide-[var(--border)]">
+      <ul className="divide-y divide-border">
         {catalogs.length === 0 ? (
-          <p className="py-6 text-center text-xs text-muted">
-            Sin catálogos OPDS configurados todavía.
+          <p className="py-6 text-center text-xs text-ink-muted">
+            Sin catálogos OPDS personalizados todavía.
           </p>
         ) : (
           catalogs.map((cat) => (
-            <li key={cat.id} className="flex items-center gap-2 py-2.5">
+            <li key={cat.id} className="flex items-center gap-2 py-3">
               <button
                 type="button"
                 onClick={() => {
@@ -79,13 +102,13 @@ export function OpdsManagerSheet({
                 }}
                 className="min-w-0 flex-1 text-left"
               >
-                <p className="truncate text-sm font-medium text-fg">{cat.name}</p>
-                <p className="truncate text-[11px] text-muted">{cat.url}</p>
+                <p className="truncate text-sm font-semibold text-ink">{cat.name}</p>
+                <p className="truncate text-[11px] text-ink-muted">{cat.url}</p>
               </button>
               <button
                 type="button"
                 onClick={() => void onDelete(cat.id)}
-                className="flex h-8 w-8 shrink-0 items-center justify-center text-muted hover:text-[var(--danger)]"
+                className="btn-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-muted hover:text-rust"
                 aria-label="Eliminar catálogo"
               >
                 <Trash2 className="h-4 w-4" />

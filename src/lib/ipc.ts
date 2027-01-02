@@ -5,10 +5,13 @@ import type {
   BookFormat,
   BookMetadataPatch,
   BookSummary,
+  ChapterAudioInfo,
+  ChapterAudioProgressEvent,
   ChapterContent,
   Collection,
   DictionaryEntry,
   DictionaryPackStatus,
+  OnlineTtsVoice,
   SearchHit,
   TtsVoiceDownloadEvent,
   TtsVoiceStatus,
@@ -95,10 +98,33 @@ export const api = {
   deleteDictionaryPack: (packId: string) =>
     invoke<void>("delete_dictionary_pack", { packId }),
   listTtsVoices: () => invoke<TtsVoiceStatus[]>("list_tts_voices"),
+  listOnlineTtsVoices: () => invoke<OnlineTtsVoice[]>("list_online_tts_voices"),
   downloadTtsVoice: (voiceId: string) =>
     invoke<TtsVoiceStatus>("download_tts_voice", { voiceId }),
   deleteTtsVoice: (voiceId: string) =>
     invoke<void>("delete_tts_voice", { voiceId }),
+  synthesizeTtsAudio: (voiceId: string, text: string, speed: number) =>
+    invoke<ArrayBuffer>("synthesize_tts_audio", { voiceId, text, speed }),
+  synthesizeOnlineTtsAudio: (voiceId: string, text: string, speed: number) =>
+    invoke<ArrayBuffer>("synthesize_online_tts_audio", { voiceId, text, speed }),
+  getChapterAudioStatus: (bookId: string, chapterIndex: number) =>
+    invoke<ChapterAudioInfo | null>("get_chapter_audio_status", { bookId, chapterIndex }),
+  listBookAudioChapters: (bookId: string) =>
+    invoke<number[]>("list_book_audio_chapters", { bookId }),
+  deleteChapterAudio: (bookId: string, chapterIndex: number) =>
+    invoke<void>("delete_chapter_audio", { bookId, chapterIndex }),
+  generateChapterAudio: (
+    bookId: string,
+    chapterIndex: number,
+    voiceId: string,
+    speed: number
+  ) =>
+    invoke<ChapterAudioInfo>("generate_chapter_audio", {
+      bookId,
+      chapterIndex,
+      voiceId,
+      speed,
+    }),
   openExternalUrl: (url: string) => invoke<void>("open_external_url", { url }),
 
   // Reader
@@ -221,6 +247,10 @@ export const events = {
     cb: (payload: TtsVoiceDownloadEvent) => void
   ): Promise<UnlistenFn> =>
     listen<TtsVoiceDownloadEvent>("tts-voice-download", (e) => cb(e.payload)),
+  onChapterAudioProgress: (
+    cb: (payload: ChapterAudioProgressEvent) => void
+  ): Promise<UnlistenFn> =>
+    listen<ChapterAudioProgressEvent>("chapter-audio-progress", (e) => cb(e.payload)),
   onExternalFileReceived: (
     cb: (payload: ExternalFileEvent) => void
   ): Promise<UnlistenFn> =>

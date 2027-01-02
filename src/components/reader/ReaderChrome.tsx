@@ -15,8 +15,8 @@ interface ReaderChromeProps {
   chapterTitle: string;
   chapterIndex: number;
   totalChapters: number;
-  pageIndex: number;
-  pageCount: number;
+  globalPage: number;
+  totalPages: number;
   progress: number;
   isPdf: boolean;
   onBack: () => void;
@@ -26,7 +26,7 @@ interface ReaderChromeProps {
   onOpenAnnotations: () => void;
   onOpenAppearance: () => void;
   onOpenOriginalPdf?: () => void;
-  onSeekChapter: (chapterIndex: number) => void;
+  onSeekPage: (globalPage: number) => void;
   onStartTts?: () => void;
 }
 
@@ -36,8 +36,8 @@ export function ReaderChrome({
   chapterTitle,
   chapterIndex,
   totalChapters,
-  pageIndex,
-  pageCount,
+  globalPage,
+  totalPages,
   progress,
   isPdf,
   onBack,
@@ -47,7 +47,7 @@ export function ReaderChrome({
   onOpenAnnotations,
   onOpenAppearance,
   onOpenOriginalPdf,
-  onSeekChapter,
+  onSeekPage,
   onStartTts,
 }: ReaderChromeProps) {
   return (
@@ -60,15 +60,15 @@ export function ReaderChrome({
       >
         <span className="max-w-[62%] truncate font-medium">{chapterTitle}</span>
         <span className="tabular-nums">
-          {pageIndex + 1}/{pageCount} · {Math.round(progress * 100)}%
+          Pág. {globalPage} / {totalPages} · {Math.round(progress * 100)}%
         </span>
       </div>
 
       {/* Smooth sliding top bar */}
       <header
-        className={`fixed left-0 right-0 top-0 z-40 border-b border-line bg-elevated transition-all duration-200 ease-out safe-top ${
+        className={`eink-chrome-bar fixed left-0 right-0 top-0 z-40 border-b border-line bg-elevated transition-all duration-200 ease-out safe-top ${
           visible
-            ? "translate-y-0 opacity-100"
+            ? "eink-ink-appear translate-y-0 opacity-100"
             : "pointer-events-none -translate-y-full opacity-0"
         }`}
       >
@@ -118,9 +118,9 @@ export function ReaderChrome({
 
       {/* Smooth sliding bottom bar */}
       <footer
-        className={`fixed bottom-0 left-0 right-0 z-40 border-t border-line bg-elevated transition-all duration-200 ease-out safe-bottom ${
+        className={`eink-chrome-bar fixed bottom-0 left-0 right-0 z-40 border-t border-line bg-elevated transition-all duration-200 ease-out safe-bottom ${
           visible
-            ? "translate-y-0 opacity-100"
+            ? "eink-ink-appear translate-y-0 opacity-100"
             : "pointer-events-none translate-y-full opacity-0"
         }`}
       >
@@ -130,17 +130,17 @@ export function ReaderChrome({
               Capítulo {chapterIndex + 1} de {totalChapters}
             </span>
             <span className="font-medium text-fg">
-              Pág. {pageIndex + 1} / {pageCount} · {Math.round(progress * 100)}%
+              Pág. {globalPage} / {totalPages} · {Math.round(progress * 100)}%
             </span>
           </div>
           <input
             type="range"
-            min={0}
-            max={Math.max(0, totalChapters - 1)}
-            value={chapterIndex}
-            onChange={(e) => onSeekChapter(Number(e.target.value))}
+            min={1}
+            max={Math.max(1, totalPages)}
+            value={Math.min(Math.max(1, globalPage), Math.max(1, totalPages))}
+            onChange={(e) => onSeekPage(Number(e.target.value))}
             className="tomo-range w-full"
-            aria-label="Cambiar capítulo"
+            aria-label="Cambiar página"
           />
           <div className="grid grid-cols-4 gap-1 pt-0.5">
             <button

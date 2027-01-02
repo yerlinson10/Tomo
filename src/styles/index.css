@@ -116,6 +116,10 @@
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
+.fab-above-nav {
+  bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+}
+
 .safe-x {
   padding-left: env(safe-area-inset-left, 0px);
   padding-right: env(safe-area-inset-right, 0px);
@@ -360,4 +364,274 @@
 
 .animate-loading-bar {
   animation: loading-slide 1.1s ease-in-out infinite;
+}
+
+/* ============================================================================
+ * MODO TINTA (E-Ink / Kindle)
+ * Superficie mate, bordes nítidos, escala de grises y animaciones escalonadas
+ * ============================================================================ */
+
+/* Aparición limpia tipo tinta sobre papel: monotónica, sin parpadeos ni glitches */
+@keyframes eink-view-settle {
+  0% {
+    opacity: 0.12;
+    filter: blur(0.65px) contrast(0.65);
+  }
+  55% {
+    opacity: 0.72;
+    filter: blur(0.2px) contrast(0.9);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0px) contrast(1);
+  }
+}
+
+@keyframes eink-sheet-appear {
+  0% {
+    opacity: 0;
+    filter: blur(0.5px) contrast(0.75);
+  }
+  60% {
+    opacity: 0.8;
+    filter: blur(0.15px) contrast(0.92);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0px) contrast(1);
+  }
+}
+
+@keyframes eink-stamp-step {
+  0%   { opacity: 0.15; filter: blur(0.6px); transform: rotate(var(--stamp-rot, -2deg)); }
+  65%  { opacity: 0.82; filter: blur(0.15px); transform: rotate(var(--stamp-rot, -2deg)); }
+  100% { opacity: 1; filter: none; transform: rotate(var(--stamp-rot, -2deg)); }
+}
+
+@keyframes eink-spin-step {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+@keyframes eink-loading-step {
+  0%   { transform: translateX(-100%); }
+  100% { transform: translateX(260%); }
+}
+
+@keyframes eink-pulse-step {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.55; }
+}
+
+/* Refresco completo limpio de Kindle (solo al activar Modo Tinta, abrir libro o cada 6 páginas) */
+@keyframes eink-waveform-full {
+  0% {
+    opacity: 0;
+    background-color: #181817;
+  }
+  28% {
+    opacity: 0.86;
+    background-color: #181817;
+  }
+  58% {
+    opacity: 0.72;
+    background-color: #EAE9E3;
+  }
+  100% {
+    opacity: 0;
+    background-color: #EAE9E3;
+  }
+}
+
+/* Refresco parcial muy sutil (solo barrido suave de papel, sin inversión) */
+@keyframes eink-waveform-partial {
+  0% {
+    opacity: 0;
+    background-color: #EAE9E3;
+  }
+  35% {
+    opacity: 0.32;
+    background-color: #EAE9E3;
+  }
+  100% {
+    opacity: 0;
+    background-color: #EAE9E3;
+  }
+}
+
+/* Letras asentándose en el papel al pasar de página */
+@keyframes eink-page-ghost {
+  0% {
+    opacity: 0.14;
+    filter: blur(0.75px) contrast(0.6);
+  }
+  52% {
+    opacity: 0.74;
+    filter: blur(0.22px) contrast(0.9);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0px) contrast(1);
+  }
+}
+
+.eink-flash-full {
+  animation: eink-waveform-full 260ms ease-out forwards;
+}
+
+.eink-flash-partial {
+  animation: eink-waveform-partial 180ms ease-out forwards;
+}
+
+.eink-page-ghosting {
+  animation: eink-page-ghost 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-theme="eink"] .eink-ink-appear {
+  animation: eink-sheet-appear 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+[data-theme="eink"] .eink-tab-enter {
+  animation: eink-view-settle 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* En Modo Tinta: sin transiciones fluidas a 60fps ni sombras blandas */
+[data-theme="eink"],
+[data-theme="eink"] body,
+[data-theme="eink"] #root {
+  transition: none !important;
+  -webkit-font-smoothing: grayscale;
+}
+
+[data-theme="eink"] .card-tactile {
+  background-color: var(--bg-surface-raised);
+  border: 1px solid var(--border-subtle);
+  box-shadow: none !important;
+}
+
+[data-theme="eink"] .shadow-sm,
+[data-theme="eink"] .shadow-md {
+  box-shadow: none !important;
+}
+
+[data-theme="eink"] .btn-primary,
+[data-theme="eink"] .btn-soft,
+[data-theme="eink"] .btn-icon {
+  transition: none !important;
+}
+
+/* Respuesta táctil estilo Kindle: inversión instantánea blanco/negro al pulsar */
+[data-theme="eink"] .btn-primary:active,
+[data-theme="eink"] .btn-soft:active,
+[data-theme="eink"] .btn-icon:active {
+  transform: none !important;
+  filter: invert(1);
+}
+
+[data-theme="eink"] .btn-primary {
+  border: 1.5px solid var(--ink-primary);
+}
+
+[data-theme="eink"] .btn-soft {
+  border: 1px solid var(--border-strong);
+}
+
+/* Sliders estilo tinta: riel plano + perilla nítida sin rebote */
+[data-theme="eink"] .tomo-range {
+  height: 3px;
+  border: 1px solid var(--border-subtle);
+}
+
+[data-theme="eink"] .tomo-range::-webkit-slider-thumb {
+  width: 16px;
+  height: 16px;
+  background: var(--ink-primary);
+  border: 2px solid var(--bg-canvas);
+  box-shadow: 0 0 0 1.5px var(--ink-primary);
+  transition: none !important;
+}
+
+[data-theme="eink"] .tomo-range::-webkit-slider-thumb:active {
+  transform: none !important;
+  background: var(--bg-canvas);
+}
+
+/* Animaciones globales reemplazadas por asentamiento limpio de tinta sobre papel */
+[data-theme="eink"] .animate-view-enter {
+  animation: eink-view-settle 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+[data-theme="eink"] .animate-sheet-up {
+  animation: eink-sheet-appear 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+[data-theme="eink"] .animate-backdrop-in {
+  animation: eink-sheet-appear 160ms ease-out both;
+}
+
+[data-theme="eink"] .animate-stamp {
+  animation: eink-stamp-step 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+[data-theme="eink"] .animate-ink-sweep {
+  animation: eink-view-settle 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+[data-theme="eink"] .animate-spin {
+  animation: eink-spin-step 950ms steps(8, end) infinite;
+}
+
+[data-theme="eink"] .animate-pulse {
+  animation: eink-pulse-step 900ms steps(2, end) infinite;
+}
+
+[data-theme="eink"] .animate-loading-bar {
+  animation: eink-loading-step 1.2s steps(6, end) infinite;
+}
+
+[data-theme="eink"] .skeleton-shimmer {
+  background: var(--bg-surface-sunken);
+  animation: eink-pulse-step 900ms steps(2, end) infinite;
+}
+
+/* Portadas, imágenes y paneles en monocromo de alto contraste sin sombras difusas */
+[data-theme="eink"] img {
+  filter: grayscale(1) contrast(1.06);
+}
+
+[data-theme="eink"] .book-cover-frame {
+  filter: grayscale(1) contrast(1.08);
+  border-color: var(--ink-primary) !important;
+  box-shadow: 2px 2px 0 rgba(20, 20, 19, 0.22) !important;
+}
+
+[data-theme="eink"] .book-cover-frame img {
+  transition: none !important;
+}
+
+[data-theme="eink"] .eink-sheet-panel {
+  border-top: 2px solid var(--ink-primary) !important;
+  box-shadow: none !important;
+}
+
+[data-theme="eink"] .eink-drawer-panel {
+  border-right: 2px solid var(--ink-primary) !important;
+  box-shadow: none !important;
+}
+
+[data-theme="eink"] .eink-chrome-bar {
+  transition: none !important;
+  border-color: var(--ink-primary) !important;
+}
+
+[data-theme="eink"] .eink-monochrome {
+  filter: grayscale(1) contrast(1.08);
+}
+
+/* Textura física ultra-sutil de microcápsulas de tinta electrónica */
+.eink-paper-grain {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  opacity: 0.045;
+  mix-blend-mode: multiply;
 }

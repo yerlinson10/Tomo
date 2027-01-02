@@ -30,6 +30,7 @@ export interface OpdsFeedResult {
   title: string;
   books: RemoteBook[];
   navLinks: OpdsNavLink[];
+  searchUrl?: string | null;
 }
 
 export interface GutendexSearchResult {

@@ -1,7 +1,9 @@
-import { AnimatePresence, motion } from "framer-motion";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { AnimatePresence, MotionConfig, motion } from "framer-motion";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppMenu } from "./components/layout/AppMenu";
 import { BottomNav, type AppTab } from "./components/layout/BottomNav";
+import { EinkRefreshOverlay } from "./components/ui/EinkRefreshOverlay";
+import { StatusFeedbackModal } from "./components/ui/FeedbackModal";
 import { UpdateBanner } from "./components/update/UpdateBanner";
 import { UpdateSheet } from "./components/update/UpdateSheet";
 import { UpdatedNotice } from "./components/update/UpdatedNotice";
@@ -11,6 +13,8 @@ import { useAppSettings } from "./hooks/useAppSettings";
 import { useReaderSettings } from "./hooks/useReaderSettings";
 import { useReadingStats } from "./hooks/useReadingStats";
 import { dispatchBackPress } from "./lib/backNavigation";
+import { triggerEinkRefresh } from "./lib/eink";
+import { haptic } from "./lib/haptics";
 import { api, events } from "./lib/ipc";
 import { ExplorePage } from "./pages/ExplorePage";
 import { HomePage } from "./pages/HomePage";
@@ -45,10 +49,40 @@ export default function App() {
   const [libraryRefreshToken, setLibraryRefreshToken] = useState(0);
   const [knownBooks, setKnownBooks] = useState<BookSummary[]>([]);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [addedModal, setAddedModal] = useState<{
+    title: string;
+    bookId: string;
+  } | null>(null);
+  const seenReadyDownloadsRef = useRef<Set<string>>(new Set());
 
   const { settings, updateSettings } = useReaderSettings();
   const { settings: appSettings, updateSettings: updateAppSettings } = useAppSettings();
   const { summary, recordReadingActivity, setDailyGoalMinutes } = useReadingStats();
+  const isEink = settings.theme === "eink";
+  const prevThemeRef = useRef(settings.theme);
+  const prevOpenBookRef = useRef<string | null>(null);
+
+  // Refresco completo de tinta al activar el Modo Tinta
+  useEffect(() => {
+    if (prevThemeRef.current !== "eink" && settings.theme === "eink") {
+      const frame = requestAnimationFrame(() => {
+        triggerEinkRefresh("full", { force: true });
+      });
+      prevThemeRef.current = settings.theme;
+      return () => cancelAnimationFrame(frame);
+    }
+    prevThemeRef.current = settings.theme;
+  }, [settings.theme]);
+
+  // Refresco completo de tinta al abrir o cerrar un libro
+  useEffect(() => {
+    if (prevOpenBookRef.current !== openBookId) {
+      prevOpenBookRef.current = openBookId;
+      if (isEink) {
+        triggerEinkRefresh("full");
+      }
+    }
+  }, [openBookId, isEink]);
 
   const handleBookReady = useCallback(() => {
     setLibraryRefreshToken((n) => n + 1);
@@ -56,6 +90,23 @@ export default function App() {
 
   const { downloads, startDownload, dismiss } = useDownloads(handleBookReady);
   const update = useAppUpdate(Boolean(openBookId));
+
+  // Mostrar modal "Añadido" desde cualquier pestaña cuando termina una descarga o importación
+  useEffect(() => {
+    for (const d of downloads) {
+      if (
+        d.stage === "ready" &&
+        d.bookId &&
+        !seenReadyDownloadsRef.current.has(d.downloadId)
+      ) {
+        seenReadyDownloadsRef.current.add(d.downloadId);
+        haptic("success");
+        setAddedModal({ title: d.title, bookId: d.bookId });
+        dismiss(d.downloadId);
+        break;
+      }
+    }
+  }, [downloads, dismiss]);
 
   const importExternalUri = useCallback(async (uri: string, fileName?: string | null) => {
     try {
@@ -128,7 +179,7 @@ export default function App() {
   }, [importExternalUri]);
 
   const cycleTheme = useCallback(() => {
-    const order = ["light", "sepia", "oled"] as const;
+    const order = ["light", "sepia", "oled", "eink"] as const;
     const next = order[(order.indexOf(settings.theme) + 1) % order.length];
     updateSettings({ theme: next });
   }, [settings.theme, updateSettings]);
@@ -170,9 +221,10 @@ export default function App() {
   }, []);
 
   return (
-    <div className="relative flex h-full flex-col overflow-hidden bg-app text-fg">
+    <MotionConfig reducedMotion={isEink ? "always" : "user"}>
+      <div className="relative flex h-full flex-col overflow-hidden bg-app text-fg">
       {/* Keep main tabs mounted so scroll & search state persist instantaneously */}
-      <div className={activeTab === "home" ? "h-full" : "hidden"}>
+      <div className={activeTab === "home" ? "eink-tab-enter h-full" : "hidden"}>
         <HomePage
           books={knownBooks}
           downloads={downloads}
@@ -199,7 +251,7 @@ export default function App() {
         />
       </div>
 
-      <div className={activeTab === "library" ? "h-full" : "hidden"}>
+      <div className={activeTab === "library" ? "eink-tab-enter h-full" : "hidden"}>
         <LibraryPage
           downloads={downloads}
           refreshToken={libraryRefreshToken}
@@ -219,9 +271,10 @@ export default function App() {
         />
       </div>
 
-      <div className={activeTab === "explore" ? "h-full" : "hidden"}>
+      <div className={activeTab === "explore" ? "eink-tab-enter h-full" : "hidden"}>
         <ExplorePage
           onOpenMenu={() => setMenuOpen(true)}
+          libraryBooks={knownBooks}
           downloads={downloads}
           externalSearch={exploreRequest}
           reselectNonce={tabReselect.tab === "explore" ? tabReselect.nonce : 0}
@@ -241,7 +294,7 @@ export default function App() {
         />
       </div>
 
-      <div className={activeTab === "progress" ? "h-full" : "hidden"}>
+      <div className={activeTab === "progress" ? "eink-tab-enter h-full" : "hidden"}>
         <ProgressPage
           onOpenMenu={() => setMenuOpen(true)}
           summary={summary}
@@ -253,7 +306,7 @@ export default function App() {
         />
       </div>
 
-      <div className={activeTab === "settings" ? "h-full" : "hidden"}>
+      <div className={activeTab === "settings" ? "eink-tab-enter h-full" : "hidden"}>
         <SettingsPage
           onOpenMenu={() => setMenuOpen(true)}
           theme={settings.theme}
@@ -297,7 +350,7 @@ export default function App() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 20, scale: 0.99 }}
             transition={{ type: "spring", stiffness: 360, damping: 34 }}
-            className="fixed inset-0 z-40 bg-app"
+            className="eink-ink-appear fixed inset-0 z-40 bg-app"
           >
             <ReaderPage
               bookId={openBookId}
@@ -345,6 +398,30 @@ export default function App() {
       {update.updatedNotice && (
         <UpdatedNotice version={update.updatedNotice} onDismiss={update.dismissNotice} />
       )}
-    </div>
+
+      <StatusFeedbackModal
+        open={addedModal !== null}
+        variant="added"
+        title="Añadido"
+        description={
+          addedModal
+            ? `“${addedModal.title}” se añadió correctamente a tu biblioteca.`
+            : ""
+        }
+        actionLabel="Abrir libro"
+        onAction={
+          addedModal
+            ? () => {
+                setInitialJump(null);
+                setOpenBookId(addedModal.bookId);
+              }
+            : undefined
+        }
+        onClose={() => setAddedModal(null)}
+      />
+
+      <EinkRefreshOverlay enabled={isEink} />
+      </div>
+    </MotionConfig>
   );
 }

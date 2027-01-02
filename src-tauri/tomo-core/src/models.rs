@@ -244,6 +244,8 @@ pub struct OpdsFeedResult {
     pub title: String,
     pub books: Vec<RemoteBook>,
     pub nav_links: Vec<OpdsNavLink>,
+    #[serde(default)]
+    pub search_url: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -274,9 +276,51 @@ pub struct TtsVoiceStatus {
     pub quality: String,
     pub size_mb: u32,
     pub installed: bool,
+    #[serde(default)]
+    pub engine: String,
     pub model_path: Option<String>,
     pub tokens_path: Option<String>,
     pub data_dir: Option<String>,
+    #[serde(default)]
+    pub voices_path: Option<String>,
+    #[serde(default)]
+    pub speaker_id: Option<i32>,
+    #[serde(default)]
+    pub kokoro_lang: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OnlineTtsVoice {
+    pub id: String,
+    pub label: String,
+    pub language: String,
+    pub gender: String,
+    pub region: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChapterAudioInfo {
+    pub book_id: String,
+    pub chapter_index: i64,
+    pub file_path: String,
+    pub voice_id: String,
+    pub voice_label: String,
+    pub rate: f32,
+    pub size_bytes: u64,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChapterAudioProgressEvent {
+    pub book_id: String,
+    pub chapter_index: i64,
+    pub current_chunk: usize,
+    pub total_chunks: usize,
+    pub stage: String, // "generating" | "ready" | "error"
+    pub error: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

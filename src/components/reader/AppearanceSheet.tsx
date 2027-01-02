@@ -21,6 +21,7 @@ const THEMES: Array<{
   { id: "light", label: "Papel", bg: "#f6f3ec", fg: "#181c1a" },
   { id: "sepia", label: "Sepia", bg: "#f2e7cf", fg: "#34291e" },
   { id: "oled", label: "OLED", bg: "#000000", fg: "#eff2f0" },
+  { id: "eink", label: "Tinta", bg: "#EAE9E3", fg: "#141413" },
 ];
 
 const FONTS: Array<{ id: ReaderFontFamily; label: string; sample: string }> = [
@@ -40,7 +41,7 @@ export function AppearanceSheet({
       <div className="space-y-5 pb-3">
         <div className="space-y-2">
           <p className="text-xs font-medium text-muted">Tema</p>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-4 gap-2">
             {THEMES.map((t) => {
               const active = settings.theme === t.id;
               return (

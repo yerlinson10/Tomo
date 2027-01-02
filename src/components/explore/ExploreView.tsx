@@ -8,16 +8,20 @@ import {
   Feather,
   Globe,
   Loader2,
+  Plus,
+  Rss,
   Search,
   Settings2,
   SlidersHorizontal,
   Sparkles,
+  Trash2,
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useScrollDirection } from "../../hooks/useScrollDirection";
 import { haptic } from "../../lib/haptics";
 import { api } from "../../lib/ipc";
+import type { BookSummary } from "../../types/book";
 import type {
   DownloadProgressEvent,
   GutendexSearchResult,
@@ -41,7 +45,7 @@ const SOURCES: Array<{ id: ExploreSource; label: string }> = [
   { id: "all", label: "Todas" },
   { id: "gutendex", label: "Gutenberg" },
   { id: "openlibrary", label: "Open Library" },
-  { id: "opds", label: "Catálogos OPDS" },
+  { id: "opds", label: "OPDS" },
 ];
 
 const LANGUAGES: Array<{ id: LanguageFilter; label: string }> = [
@@ -170,7 +174,17 @@ function mergeUniqueBooks(prev: RemoteBook[], incoming: RemoteBook[]): RemoteBoo
   return merged;
 }
 
+function normalizeBookKey(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
 interface ExploreViewProps {
+  libraryBooks?: BookSummary[];
   downloads: DownloadProgressEvent[];
   externalSearch?: { query: string; nonce: number } | null;
   reselectNonce?: number;
@@ -181,6 +195,7 @@ interface ExploreViewProps {
 }
 
 export function ExploreView({
+  libraryBooks = [],
   downloads,
   externalSearch,
   reselectNonce = 0,
@@ -207,6 +222,7 @@ export function ExploreView({
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [opdsFeed, setOpdsFeed] = useState<OpdsFeedResult | null>(null);
   const [opdsHistory, setOpdsHistory] = useState<string[]>([]);
+  const [opdsSearchQuery, setOpdsSearchQuery] = useState("");
 
   const reqSeqRef = useRef(0);
   const activeFilterKeyRef = useRef(makeFilterKey("all", "es", ""));
@@ -412,6 +428,7 @@ export function ExploreView({
     setSource("opds");
     setLoading(true);
     setError(null);
+    setOpdsSearchQuery("");
     try {
       const feed = await api.fetchOpdsFeed(url);
       setOpdsFeed(feed);
@@ -425,12 +442,57 @@ export function ExploreView({
     }
   }, []);
 
+  const submitOpdsSearch = useCallback(
+    (rawQuery: string) => {
+      const q = rawQuery.trim();
+      const tpl = opdsFeed?.searchUrl;
+      if (!q || !tpl) return;
+      const encoded = encodeURIComponent(q);
+      let targetUrl: string;
+      if (tpl.includes("{searchTerms}")) {
+        targetUrl = tpl.replace(/\{searchTerms\}/g, encoded);
+      } else if (tpl.includes("{?query}")) {
+        targetUrl = tpl.replace(/\{\?query\}/g, `?query=${encoded}`);
+      } else if (tpl.includes("{query}")) {
+        targetUrl = tpl.replace(/\{query\}/g, encoded);
+      } else {
+        targetUrl = `${tpl}${tpl.includes("?") ? "&" : "?"}q=${encoded}`;
+      }
+      void openOpdsFeed(targetUrl, true);
+    },
+    [opdsFeed?.searchUrl, openOpdsFeed]
+  );
+
   const getDownloadForBook = (book: RemoteBook) =>
     downloads.find(
       (d) =>
         (d.sourceKey && d.sourceKey === book.sourceId) ||
         (!d.sourceKey && d.title === book.title)
     );
+
+function authorsMatch(a: string, b: string): boolean {
+  const na = normalizeBookKey(a);
+  const nb = normalizeBookKey(b);
+  if (!na || !nb) return true;
+  if (na === nb || na.includes(nb) || nb.includes(na)) return true;
+  const tokensA = new Set(na.split(" ").filter((t) => t.length >= 3));
+  const tokensB = nb.split(" ").filter((t) => t.length >= 3);
+  if (tokensA.size === 0 || tokensB.length === 0) return true;
+  return tokensB.some((t) => tokensA.has(t));
+}
+
+  const getExistingBookId = (book: RemoteBook): string | null => {
+    const dl = getDownloadForBook(book);
+    if (dl?.stage === "ready" && dl.bookId) return dl.bookId;
+    const targetTitle = normalizeBookKey(book.title);
+    if (!targetTitle) return null;
+    const match = libraryBooks.find((lib) => {
+      const libTitle = normalizeBookKey(lib.title);
+      if (libTitle !== targetTitle) return false;
+      return authorsMatch(lib.author, book.author);
+    });
+    return match?.id ?? null;
+  };
 
   const isStorefrontMode = source !== "opds" && !query.trim() && !showAllList;
   const topThree = books.slice(0, 3);
@@ -473,22 +535,24 @@ export function ExploreView({
           </div>
 
           <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => {
-                if (searchOpen && query) {
-                  setQuery("");
-                  setShowAllList(false);
-                }
-                setSearchOpen((v) => !v);
-              }}
-              className={`btn-icon flex h-10 w-10 items-center justify-center rounded-full ${
-                searchOpen || query ? "bg-surface text-brand" : "text-ink-muted"
-              }`}
-              aria-label="Buscar en catálogo"
-            >
-              <Search className="h-[18px] w-[18px]" />
-            </button>
+            {source !== "opds" && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (searchOpen && query) {
+                    setQuery("");
+                    setShowAllList(false);
+                  }
+                  setSearchOpen((v) => !v);
+                }}
+                className={`btn-icon flex h-10 w-10 items-center justify-center rounded-full ${
+                  searchOpen || query ? "bg-surface text-brand" : "text-ink-muted"
+                }`}
+                aria-label="Buscar en catálogo"
+              >
+                <Search className="h-[18px] w-[18px]" />
+              </button>
+            )}
 
             {source === "opds" && (
               <button
@@ -515,6 +579,45 @@ export function ExploreView({
               )}
             </button>
           </div>
+        </div>
+
+        {/* Visible source tabs so Gutenberg, Open Library, and OPDS are 1 tap away */}
+        <div className="no-scrollbar mx-auto mt-2.5 flex max-w-2xl items-center gap-1.5 overflow-x-auto pb-0.5">
+          {SOURCES.map((item) => {
+            const active = source === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setSource(item.id);
+                  setError(null);
+                  if (item.id === "opds") {
+                    setSearchOpen(false);
+                  }
+                }}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors active:scale-95 ${
+                  active
+                    ? "border-transparent bg-brand text-brand-fg"
+                    : "border-border bg-surface-raised text-ink-muted hover:text-ink"
+                }`}
+              >
+                {item.id === "opds" && <Rss className="h-3 w-3" />}
+                <span>{item.label}</span>
+                {item.id === "opds" && catalogs.length > 0 && (
+                  <span
+                    className={`rounded-full px-1.5 text-[10px] font-semibold ${
+                      active
+                        ? "bg-brand-fg/20 text-brand-fg"
+                        : "bg-surface text-ink-muted"
+                    }`}
+                  >
+                    {catalogs.length}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
 
         <AnimatePresence initial={false}>
@@ -586,7 +689,16 @@ export function ExploreView({
         <PullToRefresh
           scrollRef={mainScrollRef}
           onRefresh={async () => {
-            if (source === "opds") return;
+            if (source === "opds") {
+              const currentUrl = opdsHistory[opdsHistory.length - 1];
+              if (currentUrl) {
+                await openOpdsFeed(currentUrl, false);
+              } else {
+                await loadCatalogs();
+              }
+              haptic("selection");
+              return;
+            }
             searchCache.delete(`${makeFilterKey(source, language, query)}|1`);
             await executeSearch(source, query, language, 1, false);
             haptic("selection");
@@ -736,6 +848,7 @@ export function ExploreView({
                     <div className="divide-y divide-border rounded-[var(--radius-card)] border border-border bg-surface-raised px-3.5">
                       {topThree.map((book, idx) => {
                         const dl = getDownloadForBook(book);
+                        const existingId = getExistingBookId(book);
                         return (
                           <div
                             key={`top-${book.sourceId}-${idx}`}
@@ -769,13 +882,13 @@ export function ExploreView({
                               type="button"
                               disabled={dl?.stage === "downloading" || dl?.stage === "processing"}
                               onClick={() =>
-                                dl?.stage === "ready" && dl.bookId
-                                  ? onOpenBook(dl.bookId)
+                                existingId
+                                  ? onOpenBook(existingId)
                                   : onDownload(book)
                               }
                               className="shrink-0 rounded-full bg-brand-soft px-3 py-1.5 text-xs font-semibold text-brand transition-transform active:scale-95 disabled:opacity-60"
                             >
-                              {dl?.stage === "ready"
+                              {existingId
                                 ? "Abrir"
                                 : dl?.stage === "downloading" || dl?.stage === "processing"
                                 ? "…"
@@ -882,8 +995,10 @@ export function ExploreView({
                         key={`store-stream-${b.sourceId}-${idx}`}
                         book={b}
                         downloadStage={getDownloadForBook(b)?.stage}
+                        existingBookId={getExistingBookId(b)}
                         onSelect={setSelectedBook}
                         onDownload={onDownload}
+                        onOpenBook={onOpenBook}
                       />
                     ))}
                   </section>
@@ -925,8 +1040,10 @@ export function ExploreView({
                     key={`${b.sourceId}-${idx}`}
                     book={b}
                     downloadStage={getDownloadForBook(b)?.stage}
+                    existingBookId={getExistingBookId(b)}
                     onSelect={setSelectedBook}
                     onDownload={onDownload}
+                    onOpenBook={onOpenBook}
                   />
                 ))}
 
@@ -965,15 +1082,49 @@ export function ExploreView({
                       setOpdsHistory([]);
                     }
                   }}
-                  className="btn-soft flex h-8 w-8 items-center justify-center rounded-full"
+                  className="btn-soft flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
                   aria-label="Volver"
                 >
                   <ArrowLeft className="h-4 w-4" />
                 </button>
                 <h2 className="truncate text-sm font-semibold text-ink">
-                  {opdsFeed.title}
+                  {opdsFeed.title || "Catálogo OPDS"}
                 </h2>
               </div>
+
+              {opdsFeed.searchUrl && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    submitOpdsSearch(opdsSearchQuery);
+                  }}
+                  className="border-b border-border py-2.5"
+                >
+                  <div className="flex items-center gap-2 rounded-full border border-border bg-surface-raised px-3.5 py-2 focus-within:border-brand">
+                    <Search className="h-4 w-4 shrink-0 text-ink-subtle" />
+                    <input
+                      type="text"
+                      inputMode="search"
+                      enterKeyHint="search"
+                      value={opdsSearchQuery}
+                      onChange={(e) => setOpdsSearchQuery(e.target.value)}
+                      placeholder="Buscar en este catálogo OPDS…"
+                      className="w-full bg-transparent text-xs text-ink outline-none placeholder:text-ink-subtle"
+                    />
+                    {opdsSearchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setOpdsSearchQuery("")}
+                        className="text-ink-muted hover:text-ink"
+                        aria-label="Limpiar búsqueda"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </form>
+              )}
+
               {opdsFeed.navLinks.map((nav) => (
                 <button
                   key={nav.url}
@@ -990,60 +1141,117 @@ export function ExploreView({
                   key={`${b.sourceId}-${idx}`}
                   book={b}
                   downloadStage={getDownloadForBook(b)?.stage}
+                  existingBookId={getExistingBookId(b)}
                   onSelect={setSelectedBook}
                   onDownload={onDownload}
+                  onOpenBook={onOpenBook}
                 />
               ))}
+              {opdsFeed.navLinks.length === 0 && opdsFeed.books.length === 0 && (
+                <p className="py-12 text-center text-xs text-ink-muted">
+                  Este feed OPDS no contiene libros ni subsecciones.
+                </p>
+              )}
             </div>
           ) : (
-            <div className="divide-y divide-border pt-2">
-              <p className="py-2 text-xs font-medium text-ink-muted">
-                Catálogos integrados
-              </p>
-              {BUILTIN_OPDS_PRESETS.map((preset) => (
-                <button
-                  key={preset.url}
-                  type="button"
-                  onClick={() => void openOpdsFeed(preset.url)}
-                  className="flex w-full items-center justify-between py-3.5 text-left"
-                >
-                  <div className="min-w-0 flex-1 pr-2">
-                    <p className="truncate text-sm font-semibold text-ink">
-                      {preset.name}
-                    </p>
-                    <p className="truncate text-[11px] text-ink-muted">
-                      {preset.subtitle}
+            <div className="space-y-5 pt-3">
+              <div className="rounded-[var(--radius-card)] border border-border bg-surface-raised p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h2 className="text-sm font-bold text-ink">Catálogos OPDS</h2>
+                    <p className="mt-1 text-xs leading-relaxed text-ink-muted">
+                      Conecta tus servidores Calibre-Web, Kavita, Komga o cualquier
+                      catálogo compatible con OPDS 1.2 / 2.0.
                     </p>
                   </div>
-                  <ChevronRight className="h-4 w-4 text-ink-subtle" />
+                  <Rss className="h-5 w-5 shrink-0 text-brand" />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setManagerOpen(true)}
+                  className="btn-primary mt-3 flex w-full items-center justify-center gap-1.5 rounded-full py-2.5 text-xs font-semibold"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>Añadir catálogo OPDS</span>
                 </button>
-              ))}
+              </div>
 
-              {catalogs.length > 0 && (
-                <>
-                  <p className="pb-2 pt-4 text-xs font-medium text-ink-muted">
-                    Tus catálogos OPDS
-                  </p>
-                  {catalogs.map((cat) => (
+              <section>
+                <p className="pb-1 text-xs font-semibold text-ink-muted">
+                  Tus catálogos OPDS
+                </p>
+                {catalogs.length === 0 ? (
+                  <div className="rounded-[var(--radius-card)] border border-dashed border-border px-4 py-6 text-center text-xs text-ink-muted">
+                    Aún no has añadido ningún catálogo propio.
+                  </div>
+                ) : (
+                  <div className="divide-y divide-border rounded-[var(--radius-card)] border border-border bg-surface-raised px-3.5">
+                    {catalogs.map((cat) => (
+                      <div
+                        key={cat.id}
+                        className="flex items-center justify-between gap-2 py-3"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => void openOpdsFeed(cat.url)}
+                          className="min-w-0 flex-1 text-left"
+                        >
+                          <p className="truncate text-sm font-semibold text-ink">
+                            {cat.name}
+                          </p>
+                          <p className="truncate text-[11px] text-ink-muted">
+                            {cat.url}
+                          </p>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void api.deleteOpdsCatalog(cat.id).then(loadCatalogs);
+                          }}
+                          className="btn-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-muted hover:text-rust"
+                          aria-label={`Eliminar ${cat.name}`}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void openOpdsFeed(cat.url)}
+                          className="btn-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-subtle"
+                          aria-label={`Abrir ${cat.name}`}
+                        >
+                          <ChevronRight className="h-4 w-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              <section>
+                <p className="pb-1 text-xs font-semibold text-ink-muted">
+                  Catálogos integrados
+                </p>
+                <div className="divide-y divide-border rounded-[var(--radius-card)] border border-border bg-surface-raised px-3.5">
+                  {BUILTIN_OPDS_PRESETS.map((preset) => (
                     <button
-                      key={cat.id}
+                      key={preset.url}
                       type="button"
-                      onClick={() => void openOpdsFeed(cat.url)}
+                      onClick={() => void openOpdsFeed(preset.url)}
                       className="flex w-full items-center justify-between py-3.5 text-left"
                     >
                       <div className="min-w-0 flex-1 pr-2">
                         <p className="truncate text-sm font-semibold text-ink">
-                          {cat.name}
+                          {preset.name}
                         </p>
                         <p className="truncate text-[11px] text-ink-muted">
-                          {cat.url}
+                          {preset.subtitle}
                         </p>
                       </div>
                       <ChevronRight className="h-4 w-4 text-ink-subtle" />
                     </button>
                   ))}
-                </>
-              )}
+                </div>
+              </section>
             </div>
           )}
         </div>
@@ -1053,6 +1261,7 @@ export function ExploreView({
       <RemoteBookDetailSheet
         book={selectedBook}
         download={selectedBook ? getDownloadForBook(selectedBook) : undefined}
+        existingBookId={selectedBook ? getExistingBookId(selectedBook) : null}
         onClose={() => setSelectedBook(null)}
         onDownload={onDownload}
         onOpenBook={onOpenBook}

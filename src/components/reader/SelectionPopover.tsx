@@ -126,7 +126,7 @@ export function SelectionPopover({
       onPointerUp={() => onInteractEnd?.()}
       onPointerCancel={() => onInteractEnd?.()}
     >
-      <div className="mx-auto max-w-2xl rounded-[28px] border border-line bg-elevated px-4 pb-3 pt-3 shadow-[var(--card-shadow)]">
+      <div className="eink-ink-appear mx-auto max-w-2xl rounded-[28px] border border-line bg-elevated px-4 pb-3 pt-3 shadow-[var(--card-shadow)]">
         <div className="flex items-start justify-between gap-3">
           <p className="font-editorial line-clamp-2 text-[15px] leading-relaxed text-fg">
             “{selectedText}”
@@ -158,13 +158,13 @@ export function SelectionPopover({
         </div>
 
         <div className="mt-3 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
+          <div className="eink-monochrome flex items-center gap-2">
             {COLORS.map((c) => (
               <button
                 key={c.id}
                 type="button"
                 onClick={() => setColor(c.id)}
-                className={`h-8 w-8 rounded-full transition-transform active:scale-95 ${
+                className={`h-8 w-8 rounded-full border border-border transition-transform active:scale-95 ${
                   color === c.id ? "ring-2 ring-[var(--fg)] ring-offset-2 ring-offset-[var(--surface-elevated)]" : ""
                 }`}
                 style={{ backgroundColor: c.bg }}

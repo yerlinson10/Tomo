@@ -62,9 +62,41 @@ export interface TtsVoiceStatus {
   quality: string;
   sizeMb: number;
   installed: boolean;
+  engine?: "kokoro" | "piper" | string;
   modelPath: string | null;
   tokensPath: string | null;
   dataDir: string | null;
+  voicesPath?: string | null;
+  speakerId?: number | null;
+  kokoroLang?: string | null;
+}
+
+export interface OnlineTtsVoice {
+  id: string;
+  label: string;
+  language: string;
+  gender: string;
+  region: string;
+}
+
+export interface ChapterAudioInfo {
+  bookId: string;
+  chapterIndex: number;
+  filePath: string;
+  voiceId: string;
+  voiceLabel: string;
+  rate: number;
+  sizeBytes: number;
+  createdAt: number;
+}
+
+export interface ChapterAudioProgressEvent {
+  bookId: string;
+  chapterIndex: number;
+  currentChunk: number;
+  totalChunks: number;
+  stage: "generating" | "ready" | "error";
+  error: string | null;
 }
 
 export interface TtsVoiceDownloadEvent {

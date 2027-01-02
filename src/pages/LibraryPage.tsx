@@ -6,6 +6,7 @@ import {
   BookMarked,
   Check,
   ChevronRight,
+  Feather,
   FolderPlus,
   Heart,
   LayoutGrid,
@@ -129,7 +130,6 @@ export function LibraryPage({
     bookId?: string | null;
   } | null>(null);
 
-  const seenReadyDownloadsRef = useRef<Set<string>>(new Set());
   const searchSeqRef = useRef(0);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const mainScrollRef = useRef<HTMLElement | null>(null);
@@ -155,28 +155,6 @@ export function LibraryPage({
   useEffect(() => {
     void loadCollections();
   }, [refreshToken]);
-
-  // Mostrar modal "Añadido" cuando un libro subido o descargado termina correctamente
-  useEffect(() => {
-    for (const d of downloads) {
-      if (
-        d.stage === "ready" &&
-        d.bookId &&
-        !seenReadyDownloadsRef.current.has(d.downloadId)
-      ) {
-        seenReadyDownloadsRef.current.add(d.downloadId);
-        haptic("success");
-        setFeedbackModal({
-          variant: "added",
-          title: "Añadido",
-          description: `“${d.title}” se añadió correctamente a tu biblioteca.`,
-          bookId: d.bookId,
-        });
-        onDismissDownload(d.downloadId);
-        break;
-      }
-    }
-  }, [downloads, onDismissDownload]);
 
   useEffect(() => {
     if (!collectionId) {
@@ -370,12 +348,14 @@ export function LibraryPage({
               type="button"
               onClick={onCycleTheme}
               className="btn-icon flex h-10 w-10 items-center justify-center rounded-full text-ink-muted"
-              aria-label="Cambiar tema (Claro, Sepia, Oscuro)"
+              aria-label="Cambiar tema (Claro, Sepia, Oscuro, Tinta)"
             >
               {theme === "oled" ? (
                 <Moon className="h-[18px] w-[18px]" />
               ) : theme === "sepia" ? (
                 <BookMarked className="h-[18px] w-[18px]" />
+              ) : theme === "eink" ? (
+                <Feather className="h-[18px] w-[18px]" />
               ) : (
                 <Sun className="h-[18px] w-[18px]" />
               )}
@@ -703,9 +683,9 @@ export function LibraryPage({
           }}
           aria-label="Añadir libro"
           style={{ pointerEvents: scrollingDown ? "none" : "auto" }}
-          className="fixed bottom-[72px] right-4 z-30 flex h-12 w-12 items-center justify-center rounded-full bg-brand text-brand-fg shadow-[var(--shadow-pill)] safe-bottom"
+          className="fab-above-nav fixed right-4 z-30 flex h-12 w-12 items-center justify-center rounded-full bg-brand p-0 leading-none text-brand-fg shadow-[var(--shadow-pill)]"
         >
-          <Plus className="h-6 w-6" strokeWidth={2.3} />
+          <Plus className="block h-6 w-6" strokeWidth={2.3} />
         </motion.button>
       )}
 

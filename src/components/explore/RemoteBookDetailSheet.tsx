@@ -6,6 +6,7 @@ import { BookCover } from "../library/BookCard";
 interface RemoteBookDetailSheetProps {
   book: RemoteBook | null;
   download?: DownloadProgressEvent;
+  existingBookId?: string | null;
   onClose: () => void;
   onDownload: (book: RemoteBook) => void;
   onOpenBook: (bookId: string) => void;
@@ -29,13 +30,16 @@ function sourceDisplay(sourceId: string): string {
 export function RemoteBookDetailSheet({
   book,
   download,
+  existingBookId,
   onClose,
   onDownload,
   onOpenBook,
 }: RemoteBookDetailSheetProps) {
   const isDownloading =
     download?.stage === "downloading" || download?.stage === "processing";
-  const isReady = download?.stage === "ready" && Boolean(download.bookId);
+  const resolvedBookId =
+    existingBookId || (download?.stage === "ready" ? download.bookId : null);
+  const isReady = Boolean(resolvedBookId);
 
   const pct =
     download?.totalBytes && download.totalBytes > 0
@@ -102,12 +106,12 @@ export function RemoteBookDetailSheet({
           </div>
 
           {/* Primary CTA */}
-          {isReady && download?.bookId ? (
+          {isReady && resolvedBookId ? (
             <button
               type="button"
               onClick={() => {
                 onClose();
-                onOpenBook(download.bookId!);
+                onOpenBook(resolvedBookId);
               }}
               className="btn-primary flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm font-semibold"
             >

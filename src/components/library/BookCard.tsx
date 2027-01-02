@@ -52,7 +52,7 @@ export function BookCover({
 
   return (
     <div
-      className={`relative shrink-0 overflow-hidden rounded-[var(--radius-chip)] border border-ink/10 ${sizeClass}`}
+      className={`book-cover-frame relative shrink-0 overflow-hidden rounded-[var(--radius-chip)] border border-ink/10 ${sizeClass}`}
       style={{
         ...(showImage && imgLoaded
           ? undefined

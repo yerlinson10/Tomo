@@ -1,4 +1,4 @@
-export type ReaderTheme = "light" | "sepia" | "oled";
+export type ReaderTheme = "light" | "sepia" | "oled" | "eink";
 export type ReaderFontFamily = "serif" | "sans" | "mono";
 
 export interface ReaderSettings {
@@ -14,6 +14,7 @@ export interface AppSettings {
   ttsRate: number;
   ttsVoiceUri: string;
   ttsOfflineVoiceId: string;
+  ttsOnlineVoiceId: string;
   ttsLang: string;
 }
 
@@ -22,6 +23,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   ttsRate: 1,
   ttsVoiceUri: "",
   ttsOfflineVoiceId: "",
+  ttsOnlineVoiceId: "online:es-MX-DaliaNeural",
   ttsLang: "es-ES",
 };
 

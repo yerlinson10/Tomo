@@ -57,6 +57,7 @@ pub fn parse_opds_1_atom(xml: &str, base_url: &str) -> AppResult<OpdsFeedResult>
     let mut feed_title = String::new();
     let mut books = Vec::new();
     let mut nav_links = Vec::new();
+    let mut search_url: Option<String> = None;
 
     let mut in_entry = false;
     let mut in_author = false;
@@ -127,6 +128,13 @@ pub fn parse_opds_1_atom(xml: &str, base_url: &str) -> AppResult<OpdsFeedResult>
                                 {
                                     e_nav = Some(abs);
                                 }
+                            } else if rel == "search" {
+                                if href.contains("{searchTerms}")
+                                    || (search_url.is_none()
+                                        && (mime.contains("atom+xml") || mime.is_empty()))
+                                {
+                                    search_url = Some(abs);
+                                }
                             } else if rel == "next" || rel == "subsection" {
                                 nav_links.push(OpdsNavLink {
                                     title: if l_title.is_empty() {
@@ -182,6 +190,13 @@ pub fn parse_opds_1_atom(xml: &str, base_url: &str) -> AppResult<OpdsFeedResult>
                                 || rel.contains("subsection")
                             {
                                 e_nav = Some(abs);
+                            }
+                        } else if rel == "search" {
+                            if href.contains("{searchTerms}")
+                                || (search_url.is_none()
+                                    && (mime.contains("atom+xml") || mime.is_empty()))
+                            {
+                                search_url = Some(abs);
                             }
                         } else if rel == "next" || rel == "subsection" {
                             nav_links.push(OpdsNavLink {
@@ -261,6 +276,7 @@ pub fn parse_opds_1_atom(xml: &str, base_url: &str) -> AppResult<OpdsFeedResult>
         title: feed_title.trim().to_string(),
         books,
         nav_links,
+        search_url,
     })
 }
 
@@ -361,10 +377,32 @@ pub fn parse_opds_2_json(json_str: &str, base_url: &str) -> AppResult<OpdsFeedRe
         }
     }
 
+    let mut search_url: Option<String> = None;
+    if let Some(links) = val.get("links").and_then(|l| l.as_array()) {
+        for link in links {
+            let rel_is_search = link
+                .get("rel")
+                .map(|r| {
+                    r.as_str() == Some("search")
+                        || r.as_array()
+                            .map(|a| a.iter().any(|x| x.as_str() == Some("search")))
+                            .unwrap_or(false)
+                })
+                .unwrap_or(false);
+            if rel_is_search {
+                if let Some(href) = link.get("href").and_then(|h| h.as_str()) {
+                    search_url = Some(resolve_url(base_url, href));
+                    break;
+                }
+            }
+        }
+    }
+
     Ok(OpdsFeedResult {
         title,
         books,
         nav_links,
+        search_url,
     })
 }
 

@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { triggerEinkRefresh } from "../../lib/eink";
 import { applyHighlights, applyTtsMarks } from "../../lib/highlighter";
 import { resolveLocalAssetUrl } from "../../lib/ipc";
 import {
@@ -15,6 +16,7 @@ import {
   getVisiblePdfPage,
 } from "../../lib/offsets";
 import {
+  estimateCharsPerPage,
   findPageForCharOffset,
   measurePageWidth,
   measureRealPageCount,
@@ -31,10 +33,12 @@ interface ReaderViewportProps {
   onPrevChapter: () => void;
   onNextChapter: () => void;
   onPageChange: (info: {
+    chapterIndex: number;
     pageIndex: number;
     pageCount: number;
     charOffset: number;
     pdfPage: number;
+    charsPerPage: number;
   }) => void;
   onTextSelected: (
     selection: { startOffset: number; endOffset: number; selectedText: string } | null
@@ -89,10 +93,41 @@ export function ReaderViewport({
   const [pageIndex, setPageIndex] = useState(0);
   const [dragDx, setDragDx] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
+  const [instantSnap, setInstantSnap] = useState(true);
+  const [einkGhosting, setEinkGhosting] = useState(false);
+  const isEink = settings.theme === "eink";
+  const einkTurnCountRef = useRef(0);
+  const einkGhostTimerRef = useRef<number | null>(null);
+  const einkGhostRafRef = useRef<number | null>(null);
+  const prevChapterKeyRef = useRef(`${chapter.bookId}:${chapter.chapterIndex}`);
+
+  const playEinkTextSettle = useCallback(() => {
+    if (einkGhostTimerRef.current !== null) {
+      window.clearTimeout(einkGhostTimerRef.current);
+      einkGhostTimerRef.current = null;
+    }
+    if (einkGhostRafRef.current !== null) {
+      cancelAnimationFrame(einkGhostRafRef.current);
+      einkGhostRafRef.current = null;
+    }
+    // Reinicia la animación CSS limpiamente incluso en pasos rápidos de página
+    setEinkGhosting(false);
+    einkGhostRafRef.current = requestAnimationFrame(() => {
+      einkGhostRafRef.current = null;
+      setEinkGhosting(true);
+      einkGhostTimerRef.current = window.setTimeout(() => {
+        setEinkGhosting(false);
+        einkGhostTimerRef.current = null;
+      }, 310);
+    });
+  }, []);
 
   const anchorOffsetRef = useRef(initialOffset);
   const pageIndexRef = useRef(0);
   const pageCountRef = useRef(1);
+  const chapterIndexRef = useRef(chapter.chapterIndex);
+  chapterIndexRef.current = chapter.chapterIndex;
+  const pageReportTimerRef = useRef<number | null>(null);
   const pointerRef = useRef<{
     x: number;
     y: number;
@@ -118,27 +153,58 @@ export function ReaderViewport({
 
   // Report visible page/offset after pageIndex settles
   const reportCurrentState = useCallback(
-    (idx: number, total: number) => {
+    (idx: number, total: number, reportedChapterIndex = chapterIndexRef.current) => {
       const vp = viewportRef.current;
       const content = contentRef.current;
       if (!vp || !content) return;
       const off = getVisibleCharOffset(vp, content);
       const pdfPage = getVisiblePdfPage(vp, content);
+      const charsPerPage = estimateCharsPerPage(vp.clientWidth, vp.clientHeight, settings);
       anchorOffsetRef.current = off;
       onPageChange({
+        chapterIndex: reportedChapterIndex,
         pageIndex: idx,
         pageCount: total,
         charOffset: off,
         pdfPage,
+        charsPerPage,
       });
     },
-    [onPageChange]
+    [onPageChange, settings]
   );
 
-  // Sync initial anchor when switching chapters
-  useEffect(() => {
+  // Sync initial anchor when switching chapters and cancel any pending page timer
+  useLayoutEffect(() => {
+    if (pageReportTimerRef.current !== null) {
+      window.clearTimeout(pageReportTimerRef.current);
+      pageReportTimerRef.current = null;
+    }
+    const chapterKey = `${chapter.bookId}:${chapter.chapterIndex}`;
+    if (prevChapterKeyRef.current !== chapterKey) {
+      prevChapterKeyRef.current = chapterKey;
+      einkTurnCountRef.current = 0;
+      if (isEink) {
+        triggerEinkRefresh("full");
+        playEinkTextSettle();
+      }
+    }
     anchorOffsetRef.current = initialOffset;
-  }, [chapter.bookId, chapter.chapterIndex, initialOffset]);
+    setInstantSnap(true);
+    if (initialOffset >= 0) {
+      setPageIndex(0);
+    }
+  }, [chapter.bookId, chapter.chapterIndex, initialOffset, isEink, playEinkTextSettle]);
+
+  useEffect(() => {
+    return () => {
+      if (einkGhostTimerRef.current !== null) {
+        window.clearTimeout(einkGhostTimerRef.current);
+      }
+      if (einkGhostRafRef.current !== null) {
+        cancelAnimationFrame(einkGhostRafRef.current);
+      }
+    };
+  }, []);
 
   // Inject highlight marks non-destructively
   useLayoutEffect(() => {
@@ -181,9 +247,11 @@ export function ReaderViewport({
 
     const recalc = () => {
       const pw = measurePageWidth(vp);
+      const activeChapterIdx = chapter.chapterIndex;
       setPageWidth(pw);
+      setInstantSnap(true);
       requestAnimationFrame(() => {
-        if (!contentRef.current) return;
+        if (!contentRef.current || chapterIndexRef.current !== activeChapterIdx) return;
         const total = measureRealPageCount(contentRef.current, pw);
         const targetIdx =
           anchorOffsetRef.current < 0
@@ -196,7 +264,11 @@ export function ReaderViewport({
               );
         setPageCount(total);
         setPageIndex(targetIdx);
-        requestAnimationFrame(() => reportCurrentState(targetIdx, total));
+        requestAnimationFrame(() => {
+          if (chapterIndexRef.current !== activeChapterIdx) return;
+          setInstantSnap(false);
+          reportCurrentState(targetIdx, total, activeChapterIdx);
+        });
       });
     };
 
@@ -299,10 +371,30 @@ export function ReaderViewport({
         onNextChapter();
         return;
       }
-      setPageIndex(nextIdx);
-      window.setTimeout(() => reportCurrentState(nextIdx, total), 240);
+      if (isEink) {
+        // En Modo Tinta: letras asentándose en papel en cada página y refresco completo cada 6 páginas
+        einkTurnCountRef.current += 1;
+        if (einkTurnCountRef.current % 6 === 0) {
+          triggerEinkRefresh("full");
+        }
+        playEinkTextSettle();
+        setInstantSnap(true);
+        setPageIndex(nextIdx);
+      } else {
+        setInstantSnap(false);
+        setPageIndex(nextIdx);
+      }
+      if (pageReportTimerRef.current !== null) {
+        window.clearTimeout(pageReportTimerRef.current);
+      }
+      const activeChapterIdx = chapterIndexRef.current;
+      pageReportTimerRef.current = window.setTimeout(() => {
+        pageReportTimerRef.current = null;
+        if (chapterIndexRef.current !== activeChapterIdx) return;
+        reportCurrentState(nextIdx, total, activeChapterIdx);
+      }, isEink ? 30 : 240);
     },
-    [onPrevChapter, onNextChapter, reportCurrentState]
+    [isEink, onPrevChapter, onNextChapter, playEinkTextSettle, reportCurrentState]
   );
 
   const goPrevPage = useCallback(() => {
@@ -439,15 +531,17 @@ export function ReaderViewport({
 
   const pad = settings.marginHorizontalPx;
   const colWidth = Math.max(120, pageWidth - pad * 2);
-  const translateX = -(pageIndex * pageWidth) + dragDx;
+  // En Modo Tinta no arrastramos los píxeles de la página en vivo; el gesto dispara cambio discreto al soltar
+  const translateX = -(pageIndex * pageWidth) + (isEink ? 0 : dragDx);
 
   const trackStyle: CSSProperties = {
     width: `${Math.max(1, pageCount) * pageWidth}px`,
     height: bottomInsetPx > 0 ? `calc(100% - ${bottomInsetPx}px)` : "100%",
     transform: `translate3d(${translateX}px, 0, 0)`,
-    transition: isDragging
-      ? "none"
-      : "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)",
+    transition:
+      isEink || isDragging || instantSnap
+        ? "none"
+        : "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)",
   };
 
   const proseStyle: CSSProperties = {
@@ -473,7 +567,9 @@ export function ReaderViewport({
       <div className="reader-track" style={trackStyle}>
         <div
           ref={contentRef}
-          className="reader-columns reader-prose"
+          className={`reader-columns reader-prose ${
+            isEink && einkGhosting ? "eink-page-ghosting" : ""
+          }`}
           style={proseStyle}
           dangerouslySetInnerHTML={{ __html: renderedHtml }}
         />

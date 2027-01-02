@@ -174,3 +174,62 @@
   --hl-pink: rgba(196, 118, 144, 0.22);
   --danger: var(--accent-rust);
 }
+
+/* Modo Tinta (E-Ink / Kindle Carta) — Papel mineral mate + 16 niveles de gris */
+[data-theme="eink"] {
+  --bg-canvas:         #EAE9E3; /* Superficie reflectiva E-Ink Carta */
+  --bg-surface-raised: #E4E3DD; /* Tarjetas mate con borde nítido */
+  --bg-surface:        #DCDBD4; /* Inputs, botones suaves, chips */
+  --bg-surface-sunken: #CFCEC6; /* Rieles de progreso y ranuras */
+
+  /* Bordes definidos tipo tinta sobre papel */
+  --border-subtle:     #B2B1A9;
+  --border-strong:     #1C1C1A;
+
+  /* Tintas carbón puras (escala de grises real) */
+  --ink-primary:       #141413;
+  --ink-secondary:     #454542;
+  --ink-subtle:        #6D6C67;
+
+  /* Acentos 100% monocromáticos de alto contraste */
+  --accent-terracotta:        #161615;
+  --accent-terracotta-press:  #2E2E2B;
+  --accent-terracotta-soft:   #D8D7D0;
+  --ink-on-terracotta:        #F0EFE9;
+
+  --accent-sage:              #161615;
+  --accent-sage-soft:         #D8D7D0;
+  --accent-sage-deep:         #141413;
+
+  --accent-honey:             #2E2E2B;
+  --accent-honey-wash:        #DFDED7;
+
+  --accent-rust:              #1A1A18;
+
+  /* Sin sombras difuminadas: en tinta electrónica manda el borde limpio */
+  --shadow-sheet: none;
+  --shadow-pill:  none;
+  --nav-bar-bg:   #161615;
+
+  --bg: var(--bg-canvas);
+  --surface: var(--bg-surface);
+  --surface-elevated: var(--bg-surface-raised);
+  --fg: var(--ink-primary);
+  --fg-muted: var(--ink-secondary);
+  --border: var(--border-subtle);
+  --accent: var(--ink-primary);
+  --accent-fg: #F0EFE9;
+  --brand: var(--accent-terracotta);
+  --brand-fg: var(--ink-on-terracotta);
+  --brand-soft: var(--accent-terracotta-soft);
+  --accent-soft-border: rgba(20, 20, 19, 0.55);
+  --streak: var(--accent-sage);
+  --streak-soft: var(--accent-sage-soft);
+  --favorite: #161615;
+  --card-shadow: none;
+  --hl-yellow: rgba(20, 20, 19, 0.13);
+  --hl-green:  rgba(20, 20, 19, 0.21);
+  --hl-blue:   rgba(20, 20, 19, 0.11);
+  --hl-pink:   rgba(20, 20, 19, 0.17);
+  --danger: var(--accent-rust);
+}

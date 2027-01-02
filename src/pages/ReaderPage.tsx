@@ -1,3 +1,4 @@
+import { Download, Loader2, Play, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnnotationsSheet } from "../components/reader/AnnotationsSheet";
 import { AppearanceSheet } from "../components/reader/AppearanceSheet";
@@ -14,21 +15,36 @@ import { UpdateBanner } from "../components/update/UpdateBanner";
 import { SelectField } from "../components/ui/SelectField";
 import { useAndroidBack } from "../hooks/useAndroidBack";
 import { useChapterCache } from "../hooks/useChapterCache";
-import { api } from "../lib/ipc";
+import { api, events, resolveLocalAssetUrl } from "../lib/ipc";
 import {
+  computeGlobalPagination,
+  seekTargetForGlobalPage,
+  VIRTUAL_CHARS_PER_PAGE,
+} from "../lib/paginator";
+import {
+  buildOfflineVoiceSelectOptions,
+  buildOnlineVoiceSelectOptions,
+  getOfflineVoiceSelectValue,
+  getOnlineVoiceSelectValue,
+  getSelectedOnlineCloudVoiceId,
   isSpeaking,
   listVoices,
   paragraphIndexAt,
   paragraphsFromDom,
-  resolveOfflineVoice,
-  sortVoices,
+  parseOfflineVoiceSelectChange,
+  parseOnlineVoiceSelectChange,
   speakText,
   stopSpeaking,
-  toOfflineVoiceConfig,
   type TextParagraph,
 } from "../lib/tts";
 import type { BookAnnotations, Highlight } from "../types/annotation";
-import type { BookDetail, DictionaryEntry, TtsVoiceStatus } from "../types/book";
+import type {
+  BookDetail,
+  ChapterAudioInfo,
+  ChapterAudioProgressEvent,
+  DictionaryEntry,
+  OnlineTtsVoice,
+} from "../types/book";
 import type { AppSettings, ReaderSettings } from "../types/settings";
 
 interface ReaderPageProps {
@@ -90,7 +106,12 @@ export function ReaderPage({
   const [ttsSettingsOpen, setTtsSettingsOpen] = useState(false);
   const [ttsLabel, setTtsLabel] = useState("Leyendo en voz alta");
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
-  const [offlineVoices, setOfflineVoices] = useState<TtsVoiceStatus[]>([]);
+  const [onlineVoices, setOnlineVoices] = useState<OnlineTtsVoice[]>([]);
+  const [chapterAudio, setChapterAudio] = useState<ChapterAudioInfo | null>(null);
+  const [generatingAudio, setGeneratingAudio] = useState(false);
+  const [audioGenProgress, setAudioGenProgress] = useState<ChapterAudioProgressEvent | null>(null);
+  const [playingSavedAudio, setPlayingSavedAudio] = useState(false);
+  const savedAudioRef = useRef<HTMLAudioElement | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const ttsParagraphsRef = useRef<TextParagraph[]>([]);
   const ttsIndexRef = useRef(0);
@@ -98,11 +119,18 @@ export function ReaderPage({
   const ttsPausedRef = useRef(false);
   const [ttsRange, setTtsRange] = useState<{ start: number; end: number } | null>(null);
   const [pageInfo, setPageInfo] = useState({
+    chapterIndex: 0,
     pageIndex: 0,
     pageCount: 1,
     charOffset: 0,
     pdfPage: 1,
   });
+  const [measuredChapterPages, setMeasuredChapterPages] = useState<Record<number, number>>({});
+  const [charsPerPage, setCharsPerPage] = useState(VIRTUAL_CHARS_PER_PAGE);
+  const measuredPagesRef = useRef<Record<number, number>>({});
+  measuredPagesRef.current = measuredChapterPages;
+  const charsPerPageRef = useRef(VIRTUAL_CHARS_PER_PAGE);
+  charsPerPageRef.current = charsPerPage;
   const [jumpRequest, setJumpRequest] = useState<{ id: number; charOffset: number } | null>(null);
   const saveTimerRef = useRef<number | null>(null);
   const lastTrackedPageRef = useRef<string | null>(null);
@@ -140,15 +168,32 @@ export function ReaderPage({
     }
   }, [bookId]);
 
+  const stopSavedAudio = useCallback(() => {
+    const el = savedAudioRef.current;
+    if (el) {
+      el.onended = null;
+      el.onerror = null;
+      try {
+        el.pause();
+        el.src = "";
+      } catch {
+        // Ignore teardown errors
+      }
+      savedAudioRef.current = null;
+    }
+    setPlayingSavedAudio(false);
+  }, []);
+
   const stopTts = useCallback(() => {
     stopSpeaking();
+    stopSavedAudio();
     ttsActiveRef.current = false;
     ttsPausedRef.current = false;
     setTtsActive(false);
     setTtsPaused(false);
     setTtsSettingsOpen(false);
     setTtsRange(null);
-  }, []);
+  }, [stopSavedAudio]);
 
   const handleCloseReader = useCallback(() => {
     stopTts();
@@ -238,20 +283,34 @@ export function ReaderPage({
     void loadChapter(chapterIndex);
   }, [detail, chapterIndex, loadChapter]);
 
-  const computeProgress = useCallback(
-    (chIdx: number, pgIdx: number, pgCount: number) => {
-      if (totalChapters <= 0) return 0;
-      const within = pgCount > 0 ? (pgIdx + 1) / pgCount : 1;
-      return Math.min(1, Math.max(0, (chIdx + within) / totalChapters));
-    },
-    [totalChapters]
+  // Reset cached per-chapter page counts whenever typography or book changes
+  useEffect(() => {
+    setMeasuredChapterPages({});
+  }, [
+    bookId,
+    settings.fontSizePx,
+    settings.fontFamily,
+    settings.lineHeight,
+    settings.marginHorizontalPx,
+  ]);
+
+  const effectivePageIndex =
+    pageInfo.chapterIndex === chapterIndex ? pageInfo.pageIndex : 0;
+  const effectivePageCount =
+    pageInfo.chapterIndex === chapterIndex
+      ? pageInfo.pageCount
+      : measuredChapterPages[chapterIndex] ?? 1;
+
+  const globalPagination = computeGlobalPagination(
+    detail?.toc ?? [],
+    chapterIndex,
+    effectivePageIndex,
+    effectivePageCount,
+    measuredChapterPages,
+    charsPerPage
   );
 
-  const progress = computeProgress(
-    chapterIndex,
-    pageInfo.pageIndex,
-    pageInfo.pageCount
-  );
+  const progress = globalPagination.progress;
 
   const scheduleSave = useCallback(
     (chIdx: number, charOffset: number, prog: number) => {
@@ -273,22 +332,66 @@ export function ReaderPage({
   }, [flushPendingProgress]);
 
   const handlePageChange = useCallback(
-    (info: { pageIndex: number; pageCount: number; charOffset: number; pdfPage: number }) => {
-      setPageInfo(info);
-      const pageKey = `${chapterIndex}:${info.pageIndex}`;
+    (info: {
+      chapterIndex: number;
+      pageIndex: number;
+      pageCount: number;
+      charOffset: number;
+      pdfPage: number;
+      charsPerPage: number;
+    }) => {
+      if (info.chapterIndex !== chapterIndex) return;
+      setPageInfo({
+        chapterIndex: info.chapterIndex,
+        pageIndex: info.pageIndex,
+        pageCount: info.pageCount,
+        charOffset: info.charOffset,
+        pdfPage: info.pdfPage,
+      });
+      const layoutChanged =
+        info.charsPerPage > 0 &&
+        Math.abs(info.charsPerPage - charsPerPageRef.current) >
+          Math.max(25, charsPerPageRef.current * 0.05);
+      if (info.charsPerPage > 0) {
+        setCharsPerPage(info.charsPerPage);
+      }
+      const baseMeasured = layoutChanged ? {} : measuredPagesRef.current;
+      const nextMeasured =
+        baseMeasured[info.chapterIndex] === info.pageCount
+          ? baseMeasured
+          : { ...baseMeasured, [info.chapterIndex]: info.pageCount };
+      if (nextMeasured !== measuredPagesRef.current) {
+        setMeasuredChapterPages(nextMeasured);
+      }
+      const pageKey = `${info.chapterIndex}:${info.pageIndex}`;
       if (lastTrackedPageRef.current && lastTrackedPageRef.current !== pageKey) {
         onReadingActivity?.(0, 1);
       }
       lastTrackedPageRef.current = pageKey;
-      const prog = computeProgress(chapterIndex, info.pageIndex, info.pageCount);
-      scheduleSave(chapterIndex, info.charOffset, prog);
+      const { progress: prog } = computeGlobalPagination(
+        detail?.toc ?? [],
+        info.chapterIndex,
+        info.pageIndex,
+        info.pageCount,
+        nextMeasured,
+        info.charsPerPage || charsPerPageRef.current
+      );
+      scheduleSave(info.chapterIndex, info.charOffset, prog);
     },
-    [chapterIndex, computeProgress, scheduleSave, onReadingActivity]
+    [chapterIndex, detail?.toc, scheduleSave, onReadingActivity]
   );
 
   const goToChapter = useCallback(
     (idx: number, offset = 0) => {
       if (idx < 0 || idx >= totalChapters) return;
+      const knownCount = measuredPagesRef.current[idx] ?? 1;
+      setPageInfo({
+        chapterIndex: idx,
+        pageIndex: offset < 0 ? Math.max(0, knownCount - 1) : 0,
+        pageCount: knownCount,
+        charOffset: Math.max(0, offset),
+        pdfPage: 1,
+      });
       setChapterIndex(idx);
       setInitialOffset(offset);
       setJumpRequest({ id: Date.now(), charOffset: offset });
@@ -296,42 +399,158 @@ export function ReaderPage({
     [totalChapters]
   );
 
-  const refreshOfflineVoices = useCallback(async () => {
+  const refreshOnlineVoices = useCallback(async () => {
     try {
-      setOfflineVoices(await api.listTtsVoices());
+      setOnlineVoices(await api.listOnlineTtsVoices());
     } catch {
-      setOfflineVoices([]);
+      setOnlineVoices([]);
     }
   }, []);
+
+  const refreshChapterAudio = useCallback(async () => {
+    try {
+      setChapterAudio(await api.getChapterAudioStatus(bookId, chapterIndex));
+    } catch {
+      setChapterAudio(null);
+    }
+  }, [bookId, chapterIndex]);
 
   useEffect(() => {
     const syncVoices = () => setVoices(listVoices());
     syncVoices();
-    void refreshOfflineVoices();
+    void refreshOnlineVoices();
     window.speechSynthesis?.addEventListener("voiceschanged", syncVoices);
-    return () => window.speechSynthesis?.removeEventListener("voiceschanged", syncVoices);
-  }, [refreshOfflineVoices]);
+    let unlisten: (() => void) | null = null;
+    void events
+      .onChapterAudioProgress((ev) => {
+        if (ev.bookId === bookId && ev.chapterIndex === chapterIndex) {
+          setAudioGenProgress(ev);
+          if (ev.stage === "ready" || ev.stage === "error") {
+            setGeneratingAudio(false);
+            void refreshChapterAudio();
+          }
+        }
+      })
+      .then((fn) => {
+        unlisten = fn;
+      });
+    return () => {
+      window.speechSynthesis?.removeEventListener("voiceschanged", syncVoices);
+      unlisten?.();
+    };
+  }, [bookId, chapterIndex, refreshChapterAudio, refreshOnlineVoices]);
 
   useEffect(() => {
-    if (ttsSettingsOpen) void refreshOfflineVoices();
-  }, [ttsSettingsOpen, refreshOfflineVoices]);
+    void refreshChapterAudio();
+    setAudioGenProgress(null);
+  }, [refreshChapterAudio]);
 
-  const activeOfflineVoice = resolveOfflineVoice(
-    offlineVoices,
-    appSettings.ttsOfflineVoiceId
-  );
+  useEffect(() => {
+    if (ttsSettingsOpen) {
+      void refreshOnlineVoices();
+      void refreshChapterAudio();
+    }
+  }, [ttsSettingsOpen, refreshOnlineVoices, refreshChapterAudio]);
 
   const speakOptions = useCallback(
-    (onEnd?: () => void, onError?: (msg: string) => void) => ({
+    (onEnd?: () => void, onError?: (msg: string) => void, prefetchNextText?: string) => ({
       rate: appSettings.ttsRate,
       voiceUri: appSettings.ttsVoiceUri,
       lang: appSettings.ttsLang,
-      offlineVoice: toOfflineVoiceConfig(activeOfflineVoice),
+      onlineVoiceSelection: appSettings.ttsOnlineVoiceId,
+      offlineVoice: null,
+      installedOfflineVoices: [],
+      prefetchNextText,
       onEnd,
       onError,
     }),
-    [activeOfflineVoice, appSettings.ttsLang, appSettings.ttsRate, appSettings.ttsVoiceUri]
+    [
+      appSettings.ttsLang,
+      appSettings.ttsOnlineVoiceId,
+      appSettings.ttsRate,
+      appSettings.ttsVoiceUri,
+    ]
   );
+
+  const playSavedChapterAudio = useCallback(
+    (info: ChapterAudioInfo) => {
+      stopSpeaking();
+      stopSavedAudio();
+      const src = resolveLocalAssetUrl(info.filePath);
+      if (!src) {
+        showToast("No se encontró el archivo de audio guardado.");
+        return;
+      }
+      const audio = new Audio(src);
+      savedAudioRef.current = audio;
+      ttsActiveRef.current = true;
+      ttsPausedRef.current = false;
+      setPlayingSavedAudio(true);
+      setTtsActive(true);
+      setTtsPaused(false);
+      setTtsSettingsOpen(false);
+      setChromeVisible(false);
+      setTtsRange(null);
+      setTtsLabel(
+        `${chapter?.title || `Capítulo ${chapterIndex + 1}`} · Audio offline`
+      );
+      audio.onended = () => {
+        stopTts();
+      };
+      audio.onerror = () => {
+        showToast("No se pudo reproducir el audio guardado.");
+        stopTts();
+      };
+      void audio.play().catch((err) => {
+        showToast(err instanceof Error ? err.message : "Error al reproducir audio");
+        stopTts();
+      });
+    },
+    [chapter?.title, chapterIndex, showToast, stopSavedAudio, stopTts]
+  );
+
+  const handleGenerateChapterAudio = useCallback(async () => {
+    if (generatingAudio) return;
+    const voiceId = getSelectedOnlineCloudVoiceId(
+      appSettings.ttsOnlineVoiceId,
+      onlineVoices
+    );
+    setGeneratingAudio(true);
+    setAudioGenProgress(null);
+    try {
+      const info = await api.generateChapterAudio(
+        bookId,
+        chapterIndex,
+        voiceId,
+        appSettings.ttsRate
+      );
+      setChapterAudio(info);
+      showToast("Audio del capítulo guardado para escuchar sin conexión");
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : String(e));
+    } finally {
+      setGeneratingAudio(false);
+    }
+  }, [
+    appSettings.ttsOnlineVoiceId,
+    appSettings.ttsRate,
+    bookId,
+    chapterIndex,
+    generatingAudio,
+    onlineVoices,
+    showToast,
+  ]);
+
+  const handleDeleteChapterAudio = useCallback(async () => {
+    stopSavedAudio();
+    try {
+      await api.deleteChapterAudio(bookId, chapterIndex);
+      setChapterAudio(null);
+      showToast("Audio del capítulo eliminado");
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : String(e));
+    }
+  }, [bookId, chapterIndex, showToast, stopSavedAudio]);
 
   const speakFrom = useCallback(
     (index: number) => {
@@ -346,6 +565,7 @@ export function ReaderPage({
         speakFrom(index + 1);
         return;
       }
+      const nextParagraph = paragraphs[index + 1]?.text;
       ttsIndexRef.current = index;
       ttsActiveRef.current = true;
       ttsPausedRef.current = false;
@@ -365,7 +585,8 @@ export function ReaderPage({
             if (!ttsActiveRef.current) return;
             showToast(msg);
             stopTts();
-          }
+          },
+          nextParagraph
         )
       );
     },
@@ -376,13 +597,23 @@ export function ReaderPage({
     if (!ttsActiveRef.current) return;
     ttsPausedRef.current = true;
     setTtsPaused(true);
+    if (playingSavedAudio && savedAudioRef.current) {
+      savedAudioRef.current.pause();
+      return;
+    }
     stopSpeaking();
-  }, []);
+  }, [playingSavedAudio]);
 
   const resumeTts = useCallback(() => {
     if (!ttsActiveRef.current) return;
+    if (playingSavedAudio && savedAudioRef.current) {
+      ttsPausedRef.current = false;
+      setTtsPaused(false);
+      void savedAudioRef.current.play();
+      return;
+    }
     speakFrom(ttsIndexRef.current);
-  }, [speakFrom]);
+  }, [playingSavedAudio, speakFrom]);
 
   const speak = (text: string) => {
     ttsParagraphsRef.current = [
@@ -411,6 +642,12 @@ export function ReaderPage({
 
   const startPageReading = () => {
     if (!chapter) return;
+    // If offline and this chapter has saved MP3 audio, play it directly
+    if (chapterAudio && typeof navigator !== "undefined" && !navigator.onLine) {
+      playSavedChapterAudio(chapterAudio);
+      return;
+    }
+    stopSavedAudio();
     const root = document.querySelector(".reader-columns") as HTMLElement | null;
     const paragraphs = paragraphsFromDom(root, chapter.plainText);
     if (paragraphs.length === 0) return;
@@ -450,7 +687,7 @@ export function ReaderPage({
   const handleAddBookmark = async (labelOverride?: string, offset?: number) => {
     const label =
       labelOverride ||
-      `${chapter?.title || `Cap. ${chapterIndex + 1}`} · Pág. ${pageInfo.pageIndex + 1}`;
+      `${chapter?.title || `Cap. ${chapterIndex + 1}`} · Pág. ${globalPagination.globalPage}`;
     const bm = await api.addBookmark(
       bookId,
       chapterIndex,
@@ -642,8 +879,8 @@ export function ReaderPage({
           chapterTitle={chapter?.title ?? ""}
           chapterIndex={chapterIndex}
           totalChapters={totalChapters}
-          pageIndex={pageInfo.pageIndex}
-          pageCount={pageInfo.pageCount}
+          globalPage={globalPagination.globalPage}
+          totalPages={globalPagination.totalPages}
           progress={progress}
           isPdf={detail?.book.format === "pdf"}
           onBack={handleCloseReader}
@@ -669,7 +906,16 @@ export function ReaderPage({
             setChromeVisible(false);
             setOriginalPdfOpen(true);
           }}
-          onSeekChapter={(idx) => goToChapter(idx, 0)}
+          onSeekPage={(targetPage) => {
+            const target = seekTargetForGlobalPage(
+              detail?.toc ?? [],
+              targetPage,
+              globalPagination.totalPages,
+              measuredChapterPages,
+              charsPerPage
+            );
+            goToChapter(target.chapterIndex, target.charOffset);
+          }}
         />
       )}
 
@@ -806,9 +1052,33 @@ export function ReaderPage({
         <TtsPlayerBar
           paused={ttsPaused}
           label={ttsLabel}
-          onPrev={() => speakFrom(Math.max(0, ttsIndexRef.current - 1))}
-          onNext={() => speakFrom(ttsIndexRef.current + 1)}
+          onPrev={() => {
+            if (playingSavedAudio && savedAudioRef.current) {
+              savedAudioRef.current.currentTime = Math.max(
+                0,
+                savedAudioRef.current.currentTime - 15
+              );
+              return;
+            }
+            speakFrom(Math.max(0, ttsIndexRef.current - 1));
+          }}
+          onNext={() => {
+            if (playingSavedAudio && savedAudioRef.current) {
+              const dur = savedAudioRef.current.duration || Infinity;
+              savedAudioRef.current.currentTime = Math.min(
+                dur,
+                savedAudioRef.current.currentTime + 15
+              );
+              return;
+            }
+            speakFrom(ttsIndexRef.current + 1);
+          }}
           onTogglePause={() => {
+            if (playingSavedAudio) {
+              if (ttsPaused) resumeTts();
+              else pauseTts();
+              return;
+            }
             if (ttsPaused || !isSpeaking()) resumeTts();
             else pauseTts();
           }}
@@ -838,44 +1108,129 @@ export function ReaderPage({
               className="tomo-range w-full"
             />
           </label>
-          {offlineVoices.some((v) => v.installed) ? (
-            <SelectField
-              label="Voz offline (Piper)"
-              value={activeOfflineVoice?.id ?? ""}
-              onChange={(ttsOfflineVoiceId) =>
-                onUpdateAppSettings({ ttsOfflineVoiceId })
-              }
-              options={offlineVoices
-                .filter((v) => v.installed)
-                .map((v) => ({
-                  value: v.id,
-                  label: v.label,
-                  hint: `${v.language} · ${v.quality}`,
-                }))}
-            />
-          ) : (
-            <p className="rounded-xl border border-line bg-surface px-3 py-2 text-xs text-muted">
-              Puedes descargar voces neuronales offline (Piper) desde Ajustes → Lectura en voz alta.
-            </p>
-          )}
           <SelectField
-            label="Voz del sistema (respaldo)"
-            value={appSettings.ttsVoiceUri}
-            onChange={(ttsVoiceUri) => onUpdateAppSettings({ ttsVoiceUri })}
-            options={[
-              { value: "", label: "La más natural disponible" },
-              ...sortVoices(voices, appSettings.ttsLang).map((voice) => ({
-                value: voice.voiceURI,
-                label: voice.name,
-                hint: voice.lang,
-              })),
-            ]}
+            label="Voz con internet"
+            value={getOnlineVoiceSelectValue(
+              appSettings.ttsOnlineVoiceId,
+              onlineVoices,
+              []
+            )}
+            onChange={(val) =>
+              onUpdateAppSettings(
+                parseOnlineVoiceSelectChange(val, onlineVoices, [])
+              )
+            }
+            options={buildOnlineVoiceSelectOptions(
+              onlineVoices,
+              [],
+              voices,
+              appSettings.ttsLang
+            )}
           />
+          <SelectField
+            label="Voz sin internet"
+            value={getOfflineVoiceSelectValue(null, appSettings.ttsVoiceUri)}
+            onChange={(val) =>
+              onUpdateAppSettings(parseOfflineVoiceSelectChange(val, []))
+            }
+            options={buildOfflineVoiceSelectOptions(
+              [],
+              voices,
+              appSettings.ttsLang
+            )}
+          />
+
+          {/* Offline chapter MP3 generator & cache */}
+          <div className="rounded-2xl border border-line bg-surface p-3 space-y-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-fg">
+                  Audio guardado de este capítulo
+                </p>
+                <p className="mt-0.5 text-[11px] leading-snug text-muted">
+                  {chapterAudio
+                    ? `${(chapterAudio.sizeBytes / (1024 * 1024)).toFixed(1)} MB · ${chapterAudio.voiceLabel}`
+                    : "Genera el MP3 con tu voz en la nube para escucharlo sin conexión."}
+                </p>
+              </div>
+              {chapterAudio && (
+                <button
+                  type="button"
+                  onClick={() => void handleDeleteChapterAudio()}
+                  className="btn-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--danger)]"
+                  aria-label="Eliminar audio del capítulo"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+
+            {generatingAudio && audioGenProgress && audioGenProgress.totalChunks > 0 && (
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-[11px] text-muted">
+                  <span>Generando audio…</span>
+                  <span className="tabular-nums">
+                    {Math.round(
+                      (audioGenProgress.currentChunk / audioGenProgress.totalChunks) * 100
+                    )}
+                    % ({audioGenProgress.currentChunk}/{audioGenProgress.totalChunks})
+                  </span>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-app">
+                  <div
+                    className="h-full rounded-full bg-brand transition-all duration-150"
+                    style={{
+                      width: `${Math.min(
+                        100,
+                        Math.round(
+                          (audioGenProgress.currentChunk / audioGenProgress.totalChunks) * 100
+                        )
+                      )}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="flex gap-2">
+              {chapterAudio && (
+                <button
+                  type="button"
+                  onClick={() => playSavedChapterAudio(chapterAudio)}
+                  className="btn-primary flex flex-1 items-center justify-center gap-1.5 rounded-full py-2 text-xs font-semibold"
+                >
+                  <Play className="h-3.5 w-3.5" />
+                  <span>Escuchar guardado</span>
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={generatingAudio}
+                onClick={() => void handleGenerateChapterAudio()}
+                className={`${
+                  chapterAudio ? "btn-soft" : "btn-primary"
+                } flex flex-1 items-center justify-center gap-1.5 rounded-full py-2 text-xs font-semibold disabled:opacity-60`}
+              >
+                {generatingAudio ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <span>Generando…</span>
+                  </>
+                ) : (
+                  <>
+                    <Download className="h-3.5 w-3.5" />
+                    <span>{chapterAudio ? "Regenerar" : "Guardar audio"}</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+
           <button
             type="button"
             onClick={() =>
               speakText(
-                "Hola, así suena Tomo al leer en voz alta.",
+                "Hola, así suena Tomo al leer tus libros en voz alta.",
                 speakOptions(undefined, (msg) => showToast(msg))
               )
             }

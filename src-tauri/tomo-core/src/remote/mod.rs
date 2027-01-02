@@ -1,6 +1,7 @@
 pub mod dictionary;
 pub mod downloader;
 pub mod gutendex;
+pub mod online_tts;
 pub mod opds;
 pub mod openlibrary;
 pub mod tts_voices;

@@ -121,3 +121,41 @@
   color: inherit;
   border-radius: 3px;
 }
+
+/* Modo Tinta en el lector: ilustraciones integradas al papel y subrayados distinguibles en monocromo */
+[data-theme="eink"] .reader-prose {
+  text-rendering: optimizeLegibility;
+}
+
+[data-theme="eink"] .reader-prose img {
+  filter: grayscale(1) contrast(1.1);
+  mix-blend-mode: multiply;
+  border: 1px solid var(--border-subtle);
+  border-radius: 2px;
+}
+
+[data-theme="eink"] .reader-prose blockquote {
+  border-left: 2px solid var(--ink-primary);
+  color: var(--ink-secondary);
+}
+
+[data-theme="eink"] .reader-prose mark[data-highlight-id] {
+  border-radius: 1px;
+  animation: eink-view-settle 110ms steps(2, end) both;
+}
+
+[data-theme="eink"] .reader-prose mark[data-color="blue"] {
+  text-decoration: underline dotted var(--ink-primary);
+  text-underline-offset: 3px;
+}
+
+[data-theme="eink"] .reader-prose mark[data-color="pink"] {
+  text-decoration: underline solid var(--ink-primary);
+  text-underline-offset: 3px;
+}
+
+[data-theme="eink"] .reader-prose mark[data-tts-paragraph] {
+  background-color: var(--brand-soft);
+  box-shadow: inset 0 -1.5px 0 var(--ink-primary);
+  border-radius: 1px;
+}

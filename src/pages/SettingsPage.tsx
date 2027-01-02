@@ -1,22 +1,24 @@
-import { Check, Download, ExternalLink, Play, Trash2 } from "lucide-react";
+import { Download, ExternalLink, Play, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { AppMenuButton } from "../components/layout/AppMenu";
 import { SelectField } from "../components/ui/SelectField";
-import { api, events } from "../lib/ipc";
+import { api } from "../lib/ipc";
 import {
+  buildOfflineVoiceSelectOptions,
+  buildOnlineVoiceSelectOptions,
+  getOfflineVoiceSelectValue,
+  getOnlineVoiceSelectValue,
   hasNativeAndroidTts,
   listVoices,
   openSystemTtsSettings,
-  resolveOfflineVoice,
-  sortVoices,
+  parseOfflineVoiceSelectChange,
+  parseOnlineVoiceSelectChange,
   speakText,
   stopSpeaking,
-  toOfflineVoiceConfig,
 } from "../lib/tts";
 import type {
   DictionaryPackStatus,
-  TtsVoiceDownloadEvent,
-  TtsVoiceStatus,
+  OnlineTtsVoice,
 } from "../types/book";
 import type { AppSettings, ReaderSettings, ReaderTheme } from "../types/settings";
 import type { UpdateUiStatus } from "../types/update";
@@ -40,6 +42,7 @@ const THEMES: Array<{ id: ReaderTheme; label: string }> = [
   { id: "light", label: "Papel" },
   { id: "sepia", label: "Sepia" },
   { id: "oled", label: "OLED" },
+  { id: "eink", label: "Tinta" },
 ];
 
 export function SettingsPage({
@@ -60,9 +63,7 @@ export function SettingsPage({
   const [dictError, setDictError] = useState<string | null>(null);
 
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
-  const [offlineVoices, setOfflineVoices] = useState<TtsVoiceStatus[]>([]);
-  const [busyVoice, setBusyVoice] = useState<string | null>(null);
-  const [voiceProgress, setVoiceProgress] = useState<TtsVoiceDownloadEvent | null>(null);
+  const [onlineVoices, setOnlineVoices] = useState<OnlineTtsVoice[]>([]);
   const [ttsError, setTtsError] = useState<string | null>(null);
 
   const refreshPacks = useCallback(async () => {
@@ -73,58 +74,24 @@ export function SettingsPage({
     }
   }, []);
 
-  const refreshOfflineVoices = useCallback(async () => {
+  const refreshOnlineVoices = useCallback(async () => {
     try {
-      setOfflineVoices(await api.listTtsVoices());
+      setOnlineVoices(await api.listOnlineTtsVoices());
     } catch {
-      setOfflineVoices([]);
+      setOnlineVoices([]);
     }
   }, []);
 
   useEffect(() => {
     void refreshPacks();
-    void refreshOfflineVoices();
+    void refreshOnlineVoices();
     const syncVoices = () => setVoices(listVoices());
     syncVoices();
     window.speechSynthesis?.addEventListener("voiceschanged", syncVoices);
-    let unlisten: (() => void) | null = null;
-    void events
-      .onTtsVoiceDownload((payload) => {
-        setVoiceProgress(payload);
-        if (payload.stage === "ready" || payload.stage === "error") {
-          void refreshOfflineVoices();
-        }
-      })
-      .then((fn) => {
-        unlisten = fn;
-      });
     return () => {
       window.speechSynthesis?.removeEventListener("voiceschanged", syncVoices);
-      unlisten?.();
     };
-  }, [refreshOfflineVoices, refreshPacks]);
-
-  const activeOfflineVoice = resolveOfflineVoice(
-    offlineVoices,
-    appSettings.ttsOfflineVoiceId
-  );
-
-  const formatDownloadLabel = (voiceId: string) => {
-    if (!voiceProgress || voiceProgress.voiceId !== voiceId) {
-      return "Descargando…";
-    }
-    if (voiceProgress.stage === "extracting") {
-      return "Instalando…";
-    }
-    if (voiceProgress.totalBytes && voiceProgress.totalBytes > 0) {
-      const pct = Math.min(
-        100,
-        Math.round((voiceProgress.bytesDownloaded / voiceProgress.totalBytes) * 100)
-      );
-      return `${pct}%`;
-    }
-    return "Descargando…";
-  };
+  }, [refreshOnlineVoices, refreshPacks]);
 
   return (
     <div className="animate-view-enter flex h-full flex-col bg-app text-fg">
@@ -139,13 +106,13 @@ export function SettingsPage({
         <div className="mx-auto max-w-2xl space-y-4 py-4">
           <section className="card-tactile rounded-2xl p-4">
             <h2 className="text-sm font-semibold text-fg">Apariencia</h2>
-            <div className="mt-3 flex gap-2">
+            <div className="mt-3 grid grid-cols-4 gap-2">
               {THEMES.map((theme) => (
                 <button
                   key={theme.id}
                   type="button"
                   onClick={() => onUpdateReader({ theme: theme.id })}
-                  className={`flex-1 rounded-xl border py-2 text-xs font-medium ${
+                  className={`rounded-xl border py-2 text-xs font-medium ${
                     readerSettings.theme === theme.id
                       ? "border-transparent bg-brand"
                       : "border-line bg-surface text-fg"
@@ -155,6 +122,11 @@ export function SettingsPage({
                 </button>
               ))}
             </div>
+            {readerSettings.theme === "eink" && (
+              <p className="mt-2.5 text-xs leading-relaxed text-muted">
+                Modo Tinta activo: escala de grises mate tipo Kindle, bordes nítidos y refresco escalonado sin deslizamientos.
+              </p>
+            )}
           </section>
 
           <section className="card-tactile rounded-2xl p-4">
@@ -174,160 +146,42 @@ export function SettingsPage({
               />
             </label>
 
-            <div className="mt-4">
-              <p className="text-xs font-semibold text-fg">Voces sin conexión</p>
-              <p className="mt-1 text-[11px] leading-relaxed text-muted">
-                Descarga una voz para escuchar tus libros sin conexión a internet.
-              </p>
-              {ttsError && (
-                <p className="mt-2 text-xs text-[var(--danger)]">{ttsError}</p>
-              )}
-              <div className="mt-2.5 space-y-2">
-                {offlineVoices.map((voice) => {
-                  const isActive = activeOfflineVoice?.id === voice.id;
-                  const isDownloading = busyVoice === voice.id;
-                  const pct =
-                    isDownloading &&
-                    voiceProgress?.voiceId === voice.id &&
-                    voiceProgress.totalBytes &&
-                    voiceProgress.totalBytes > 0
-                      ? Math.min(
-                          100,
-                          Math.round(
-                            (voiceProgress.bytesDownloaded / voiceProgress.totalBytes) * 100
-                          )
-                        )
-                      : null;
+            <p className="mt-3 text-xs leading-relaxed text-muted">
+              Con internet usa voces neuronales de alta calidad; sin conexión usa la voz de tu dispositivo o el audio guardado de cada capítulo.
+            </p>
+            {ttsError && (
+              <p className="mt-2 text-xs text-[var(--danger)]">{ttsError}</p>
+            )}
 
-                  return (
-                    <div
-                      key={voice.id}
-                      className={`rounded-xl border px-3 py-2.5 ${
-                        isActive
-                          ? "border-[var(--accent-soft-border)] bg-brand-soft"
-                          : "border-line bg-surface"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-medium text-fg">
-                            {voice.label}
-                          </p>
-                          <p className="text-[11px] text-muted">
-                            {voice.quality} · ~{voice.sizeMb} MB
-                            {isActive ? " · Activa" : ""}
-                          </p>
-                        </div>
-
-                        {voice.installed ? (
-                          <div className="flex shrink-0 items-center gap-1.5">
-                            {isActive ? (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-brand px-2.5 py-1 text-[11px] font-semibold">
-                                <Check className="h-3 w-3" />
-                                Activa
-                              </span>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  onUpdateApp({
-                                    ttsOfflineVoiceId: voice.id,
-                                    ttsLang: voice.language,
-                                  })
-                                }
-                                className="btn-soft rounded-full px-3 py-1.5 text-xs font-medium"
-                              >
-                                Usar
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setTtsError(null);
-                                void api
-                                  .deleteTtsVoice(voice.id)
-                                  .then(() => {
-                                    if (appSettings.ttsOfflineVoiceId === voice.id) {
-                                      onUpdateApp({ ttsOfflineVoiceId: "" });
-                                    }
-                                    return refreshOfflineVoices();
-                                  })
-                                  .catch((e) =>
-                                    setTtsError(
-                                      e instanceof Error ? e.message : String(e)
-                                    )
-                                  );
-                              }}
-                              className="btn-icon flex h-8 w-8 items-center justify-center rounded-full text-[var(--danger)]"
-                              aria-label={`Eliminar ${voice.label}`}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            disabled={busyVoice !== null}
-                            onClick={() => {
-                              setBusyVoice(voice.id);
-                              setVoiceProgress(null);
-                              setTtsError(null);
-                              void api
-                                .downloadTtsVoice(voice.id)
-                                .then((installed) => {
-                                  if (!appSettings.ttsOfflineVoiceId) {
-                                    onUpdateApp({
-                                      ttsOfflineVoiceId: installed.id,
-                                      ttsLang: installed.language,
-                                    });
-                                  }
-                                  return refreshOfflineVoices();
-                                })
-                                .catch((e) =>
-                                  setTtsError(
-                                    e instanceof Error ? e.message : String(e)
-                                  )
-                                )
-                                .finally(() => {
-                                  setBusyVoice(null);
-                                  setVoiceProgress(null);
-                                });
-                            }}
-                            className="btn-soft flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium disabled:opacity-50"
-                          >
-                            <Download className="h-3.5 w-3.5" />
-                            {isDownloading ? formatDownloadLabel(voice.id) : "Descargar"}
-                          </button>
-                        )}
-                      </div>
-
-                      {pct !== null && (
-                        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-app">
-                          <div
-                            className="h-full rounded-full bg-brand transition-all duration-150"
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="mt-4">
+            <div className="mt-3.5 space-y-3">
               <SelectField
-                label="Voz del dispositivo"
-                value={appSettings.ttsVoiceUri}
-                onChange={(ttsVoiceUri) => onUpdateApp({ ttsVoiceUri })}
-                options={[
-                  { value: "", label: "Predeterminada del sistema" },
-                  ...sortVoices(voices, appSettings.ttsLang).map((voice) => ({
-                    value: voice.voiceURI,
-                    label: voice.name,
-                    hint: voice.lang,
-                  })),
-                ]}
+                label="Voz con internet"
+                value={getOnlineVoiceSelectValue(
+                  appSettings.ttsOnlineVoiceId,
+                  onlineVoices,
+                  []
+                )}
+                onChange={(val) =>
+                  onUpdateApp(parseOnlineVoiceSelectChange(val, onlineVoices, []))
+                }
+                options={buildOnlineVoiceSelectOptions(
+                  onlineVoices,
+                  [],
+                  voices,
+                  appSettings.ttsLang
+                )}
+              />
+              <SelectField
+                label="Voz sin internet"
+                value={getOfflineVoiceSelectValue(null, appSettings.ttsVoiceUri)}
+                onChange={(val) =>
+                  onUpdateApp(parseOfflineVoiceSelectChange(val, []))
+                }
+                options={buildOfflineVoiceSelectOptions(
+                  [],
+                  voices,
+                  appSettings.ttsLang
+                )}
               />
             </div>
 
@@ -347,20 +201,20 @@ export function SettingsPage({
               onClick={() => {
                 setTtsError(null);
                 stopSpeaking();
-                speakText("Hola, así suena Tomo al leer en voz alta.", {
+                speakText("Hola, así suena Tomo al leer tus libros en voz alta.", {
                   rate: appSettings.ttsRate,
                   voiceUri: appSettings.ttsVoiceUri,
                   lang: appSettings.ttsLang,
-                  offlineVoice: toOfflineVoiceConfig(activeOfflineVoice),
+                  onlineVoiceSelection: appSettings.ttsOnlineVoiceId,
+                  offlineVoice: null,
+                  installedOfflineVoices: [],
                   onError: (msg) => setTtsError(msg),
                 });
               }}
               className="btn-soft mt-3 flex w-full items-center justify-center gap-2 rounded-2xl py-2.5 text-sm font-semibold"
             >
               <Play className="h-4 w-4" />
-              {activeOfflineVoice
-                ? `Escuchar prueba (${activeOfflineVoice.label.split("·")[1]?.trim() || "Sin conexión"})`
-                : "Escuchar prueba"}
+              Escuchar prueba
             </button>
           </section>
 

@@ -31,6 +31,8 @@ export function useReaderSettings() {
           ? "#111413"
           : settings.theme === "sepia"
           ? "#F4ECDC"
+          : settings.theme === "eink"
+          ? "#EAE9E3"
           : "#FFFFFF"
       );
     }

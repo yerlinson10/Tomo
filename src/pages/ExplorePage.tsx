@@ -1,7 +1,9 @@
 import { ExploreView } from "../components/explore/ExploreView";
+import type { BookSummary } from "../types/book";
 import type { DownloadProgressEvent, RemoteBook } from "../types/catalog";
 
 interface ExplorePageProps {
+  libraryBooks?: BookSummary[];
   downloads: DownloadProgressEvent[];
   externalSearch?: { query: string; nonce: number } | null;
   reselectNonce?: number;

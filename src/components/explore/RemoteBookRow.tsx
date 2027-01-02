@@ -6,8 +6,10 @@ import { BookCover } from "../library/BookCard";
 interface RemoteBookRowProps {
   book: RemoteBook;
   downloadStage?: DownloadStage;
+  existingBookId?: string | null;
   onSelect: (book: RemoteBook) => void;
   onDownload: (book: RemoteBook) => void;
+  onOpenBook?: (bookId: string) => void;
 }
 
 function sourceLabel(sourceId: string): string {
@@ -19,12 +21,14 @@ function sourceLabel(sourceId: string): string {
 export const RemoteBookRow = memo(function RemoteBookRow({
   book,
   downloadStage,
+  existingBookId,
   onSelect,
   onDownload,
+  onOpenBook,
 }: RemoteBookRowProps) {
   const isBusy =
     downloadStage === "downloading" || downloadStage === "processing";
-  const isReady = downloadStage === "ready";
+  const isReady = Boolean(existingBookId) || downloadStage === "ready";
 
   return (
     <div className="flex items-center gap-3.5 border-b border-line py-3.5 transition-colors active:bg-surface">
@@ -70,14 +74,19 @@ export const RemoteBookRow = memo(function RemoteBookRow({
         disabled={isBusy}
         onClick={(e) => {
           e.stopPropagation();
-          onDownload(book);
+          if (existingBookId && onOpenBook) {
+            onOpenBook(existingBookId);
+          } else if (!isReady) {
+            onDownload(book);
+          }
         }}
         className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-all duration-150 active:scale-90 disabled:opacity-60 ${
           isReady
-            ? "border-transparent bg-brand"
+            ? "border-transparent bg-brand text-brand-fg"
             : "border-line bg-surface text-fg hover:border-[var(--brand)] hover:text-brand"
         }`}
-        aria-label={`Descargar ${book.title}`}
+        aria-label={isReady ? `Abrir ${book.title}` : `Descargar ${book.title}`}
+        title={isReady ? "Ya en tu biblioteca — Abrir" : "Descargar"}
       >
         {isBusy ? (
           <Loader2 className="h-4 w-4 animate-spin" />

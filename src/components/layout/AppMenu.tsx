@@ -64,7 +64,7 @@ export function AppMenu({ open, activeTab, streak, onClose, onSelect }: AppMenuP
             animate={{ x: 0 }}
             exit={{ x: "-100%" }}
             transition={{ type: "spring", stiffness: 380, damping: 36 }}
-            className="safe-bottom absolute inset-y-0 left-0 flex w-[min(84vw,310px)] flex-col border-r border-border bg-surface-raised px-4 shadow-[var(--shadow-pill)]"
+            className="eink-drawer-panel eink-ink-appear safe-bottom absolute inset-y-0 left-0 flex w-[min(84vw,310px)] flex-col border-r border-border bg-surface-raised px-4 shadow-[var(--shadow-pill)]"
             style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 1.25rem)" }}
           >
             <div className="mb-6 flex items-center justify-between">

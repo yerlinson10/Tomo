@@ -141,7 +141,7 @@ export function BottomSheet({
             dragConstraints={{ top: 0, bottom: 0 }}
             dragElastic={{ top: expanded ? 0.02 : 0.22, bottom: 0.55 }}
             onDragEnd={handleDragEnd}
-            className={`relative z-10 flex w-full flex-col bg-canvas text-ink safe-bottom ${
+            className={`eink-sheet-panel eink-ink-appear relative z-10 flex w-full flex-col bg-canvas text-ink safe-bottom ${
               expanded
                 ? "h-[100dvh] rounded-t-none border-t-0"
                 : "max-h-[76dvh] rounded-t-[24px] border-t border-border"
