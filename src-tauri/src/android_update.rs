@@ -58,11 +58,13 @@ mod imp {
                 {
                     if !message.is_null() {
                         let jstr = JString::from(message);
-                        if let Ok(text) = env.get_string(&jstr) {
-                            let value: String = text.into();
-                            if !value.is_empty() {
-                                return value;
-                            }
+                        let value = env
+                            .get_string(&jstr)
+                            .ok()
+                            .map(String::from)
+                            .unwrap_or_default();
+                        if !value.is_empty() {
+                            return value;
                         }
                     }
                 }
@@ -115,8 +117,9 @@ mod imp {
                 )
                 .and_then(|v| v.l())
                 .map_err(|e| take_jni_error(env, e.to_string()))?;
+            let jresult = JString::from(result);
             let message: String = env
-                .get_string(&JString::from(result))
+                .get_string(&jresult)
                 .map_err(|e| e.to_string())?
                 .into();
             if message.is_empty() {
