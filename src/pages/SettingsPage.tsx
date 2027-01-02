@@ -115,10 +115,10 @@ export function SettingsPage({
 
   return (
     <div className="animate-view-enter flex h-full flex-col bg-app text-fg">
-      <header className="safe-top border-b border-line bg-app/95 px-4 pb-3 pt-3 backdrop-blur-sm">
+      <header className="safe-top border-b border-line bg-app px-4 pb-3 pt-3">
         <div className="mx-auto flex max-w-2xl items-center gap-1">
           <AppMenuButton onOpen={onOpenMenu} />
-          <h1 className="text-[28px] font-bold tracking-tight text-fg">Ajustes</h1>
+          <h1 className="font-editorial text-[28px] font-semibold tracking-tight text-fg">Ajustes</h1>
         </div>
       </header>
 

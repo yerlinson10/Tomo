@@ -11,6 +11,7 @@ import {
   Pencil,
   Plus,
   Search,
+  SlidersHorizontal,
   Sun,
   Trash2,
   X,
@@ -77,6 +78,7 @@ export function LibraryPage({
   const [collectionId, setCollectionId] = useState<string | null>(null);
   const [collectionBooks, setCollectionBooks] = useState<BookSummary[] | null>(null);
   const [collectionSheet, setCollectionSheet] = useState<"manage" | "assign" | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const searchSeqRef = useRef(0);
@@ -194,11 +196,11 @@ export function LibraryPage({
 
   return (
     <div className="animate-view-enter flex h-full flex-col bg-app text-fg">
-      <header className="safe-top border-b border-line bg-app/95 px-4 pb-3 pt-3 backdrop-blur-sm">
+      <header className="safe-top border-b border-line bg-app px-4 pb-3 pt-3">
         <div className="mx-auto flex max-w-2xl items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-1">
             <AppMenuButton onOpen={onOpenMenu} />
-            <h1 className="text-[28px] font-bold tracking-tight text-fg">
+            <h1 className="font-editorial text-[28px] font-semibold tracking-tight text-fg">
               Biblioteca
             </h1>
           </div>
@@ -242,79 +244,46 @@ export function LibraryPage({
           </div>
         </div>
 
-        <div className="mx-auto mt-3 flex max-w-2xl items-center gap-2 rounded-2xl border border-line bg-surface px-3.5 py-2 transition-colors focus-within:border-[var(--brand)]">
-          <Search className="h-4 w-4 shrink-0 text-muted" />
-          <input
-            type="text"
-            inputMode="search"
-            enterKeyHint="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Buscar texto dentro de tus libros…"
-            className="w-full bg-transparent text-sm text-fg outline-none placeholder:text-muted"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery("")}
-              className="btn-icon flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted hover:text-fg"
-              aria-label="Limpiar búsqueda"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </div>
-
-        {!searchQuery.trim() && (
-          <div className="no-scrollbar mx-auto mt-2.5 flex max-w-2xl gap-1.5 overflow-x-auto">
-            {(
-              [
-                ["all", "Todos"],
-                ["favorites", "Favoritos"],
-                ["read", "Leídos"],
-                ["epub", "EPUB"],
-                ["pdf", "PDF"],
-              ] as const
-            ).map(([id, label]) => (
+        <div className="mx-auto mt-3 flex max-w-2xl items-center gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-2 rounded-2xl border border-line bg-surface px-3.5 py-2 transition-colors focus-within:border-[var(--brand)]">
+            <Search className="h-4 w-4 shrink-0 text-muted" />
+            <input
+              type="text"
+              inputMode="search"
+              enterKeyHint="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Buscar texto dentro de tus libros…"
+              className="w-full bg-transparent text-sm text-fg outline-none placeholder:text-muted"
+            />
+            {searchQuery && (
               <button
-                key={id}
                 type="button"
-                onClick={() => setFilter(id)}
-                className={`shrink-0 rounded-full border px-3.5 py-1 text-xs font-medium transition-all duration-150 active:scale-95 ${
-                  filter === id
-                    ? "border-transparent bg-accent"
-                    : "border-line bg-surface text-muted hover:text-fg"
-                }`}
+                onClick={() => setSearchQuery("")}
+                className="btn-icon flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted hover:text-fg"
+                aria-label="Limpiar búsqueda"
               >
-                {label}
+                <X className="h-3.5 w-3.5" />
               </button>
-            ))}
-            <button
-              type="button"
-              onClick={() => setCollectionSheet("manage")}
-              className="btn-soft flex shrink-0 items-center gap-1 rounded-full px-3 py-1 text-xs font-medium"
-            >
-              <FolderPlus className="h-3.5 w-3.5" />
-              Colecciones
-            </button>
-            {collections.map((collection) => (
-              <button
-                key={collection.id}
-                type="button"
-                onClick={() =>
-                  setCollectionId((cur) => (cur === collection.id ? null : collection.id))
-                }
-                className={`shrink-0 rounded-full border px-3.5 py-1 text-xs font-medium ${
-                  collectionId === collection.id
-                    ? "border-transparent bg-accent"
-                    : "border-line bg-surface text-muted"
-                }`}
-              >
-                {collection.name}
-              </button>
-            ))}
+            )}
           </div>
-        )}
+
+          <button
+            type="button"
+            onClick={() => setFiltersOpen(true)}
+            className="btn-soft relative flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-2xl text-fg"
+            aria-label="Filtros"
+            title="Filtros"
+          >
+            <SlidersHorizontal className="h-4 w-4" />
+            {(filter !== "all" || collectionId !== null) && (
+              <span
+                aria-hidden="true"
+                className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-brand"
+              />
+            )}
+          </button>
+        </div>
       </header>
 
       <main className={`flex-1 overflow-y-auto px-4 ${selectionMode ? "pb-44" : "pb-24"}`}>
@@ -405,7 +374,7 @@ export function LibraryPage({
                     />
                     <div className="flex min-w-0 flex-1 flex-col justify-between py-0.5">
                       <div>
-                        <h2 className="font-editorial line-clamp-2 text-lg font-bold leading-snug text-fg">
+                        <h2 className="font-editorial line-clamp-2 text-lg font-semibold leading-snug text-fg">
                           {continueBook.title}
                         </h2>
                         <p className="mt-0.5 truncate text-xs text-muted">
@@ -626,9 +595,102 @@ export function LibraryPage({
         }}
       />
 
+      <BottomSheet
+        open={filtersOpen}
+        onClose={() => setFiltersOpen(false)}
+        title="Filtros"
+      >
+        <div className="space-y-5 pb-2">
+          <div className="space-y-2">
+            <p className="text-xs font-medium text-muted">Mostrar</p>
+            <div className="flex flex-wrap gap-2">
+              {(
+                [
+                  ["all", "Todos"],
+                  ["favorites", "Favoritos"],
+                  ["read", "Leídos"],
+                  ["epub", "EPUB"],
+                  ["pdf", "PDF"],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setFilter(id)}
+                  className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-all duration-150 active:scale-95 ${
+                    filter === id
+                      ? "border-transparent bg-accent"
+                      : "border-line bg-surface text-muted hover:text-fg"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <p className="text-xs font-medium text-muted">Colecciones</p>
+            <div className="flex flex-wrap gap-2">
+              {collections.map((collection) => (
+                <button
+                  key={collection.id}
+                  type="button"
+                  onClick={() =>
+                    setCollectionId((cur) =>
+                      cur === collection.id ? null : collection.id
+                    )
+                  }
+                  className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-all duration-150 active:scale-95 ${
+                    collectionId === collection.id
+                      ? "border-transparent bg-accent"
+                      : "border-line bg-surface text-muted hover:text-fg"
+                  }`}
+                >
+                  {collection.name}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => {
+                  setFiltersOpen(false);
+                  setCollectionSheet("manage");
+                }}
+                className="btn-soft flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium"
+              >
+                <FolderPlus className="h-3.5 w-3.5" />
+                Gestionar colecciones
+              </button>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 pt-2">
+            {(filter !== "all" || collectionId !== null) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFilter("all");
+                  setCollectionId(null);
+                }}
+                className="btn-soft flex-1 rounded-2xl py-2.5 text-xs font-semibold"
+              >
+                Restablecer
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setFiltersOpen(false)}
+              className="btn-primary flex-1 rounded-2xl py-2.5 text-xs font-semibold"
+            >
+              Listo
+            </button>
+          </div>
+        </div>
+      </BottomSheet>
+
       {selectionMode && (
         <div className="fixed bottom-16 left-0 right-0 z-30 px-3 pb-2">
-          <div className="mx-auto max-w-2xl rounded-[24px] border border-line bg-elevated/95 p-3 shadow-[var(--card-shadow)] backdrop-blur-md">
+          <div className="mx-auto max-w-2xl rounded-[24px] border border-line bg-elevated p-3 shadow-[var(--card-shadow)]">
             <div className="mb-2 flex items-center justify-between gap-2 px-1">
               <button
                 type="button"

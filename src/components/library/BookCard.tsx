@@ -73,7 +73,7 @@ export function BookCover({
             </span>
           </div>
           <div className="space-y-0.5">
-            <p className="line-clamp-3 text-[11px] font-bold leading-tight">
+            <p className="font-editorial line-clamp-3 text-[11px] font-semibold leading-tight">
               {title}
             </p>
             {author && (
@@ -162,7 +162,7 @@ export function BookCard({
               </span>
             )}
           </div>
-          <h3 className="mt-2 line-clamp-2 text-[13px] font-semibold leading-snug text-fg">
+          <h3 className="font-editorial mt-2 line-clamp-2 text-[13px] font-semibold leading-snug text-fg">
             {book.title}
           </h3>
           <p className="mt-0.5 truncate text-[11px] text-muted">
@@ -241,7 +241,7 @@ export function BookCard({
         </div>
         <div className="flex min-w-0 flex-1 flex-col justify-between py-0.5">
           <div>
-            <h3 className="line-clamp-2 text-[15px] font-semibold leading-snug text-fg">
+            <h3 className="font-editorial line-clamp-2 text-[15px] font-semibold leading-snug text-fg">
               {book.title}
             </h3>
             <p className="mt-0.5 truncate text-xs text-muted">

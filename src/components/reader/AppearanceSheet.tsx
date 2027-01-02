@@ -24,7 +24,7 @@ const THEMES: Array<{
 ];
 
 const FONTS: Array<{ id: ReaderFontFamily; label: string; sample: string }> = [
-  { id: "serif", label: "Serif", sample: "Georgia, serif" },
+  { id: "serif", label: "Serif", sample: '"Source Serif 4", Georgia, serif' },
   { id: "sans", label: "Sans", sample: "system-ui, sans-serif" },
   { id: "mono", label: "Mono", sample: "ui-monospace, monospace" },
 ];

@@ -18,7 +18,7 @@ const TABS: Array<{ id: AppTab; label: string; icon: typeof BookOpen }> = [
 export function BottomNav({ activeTab, streak, onSelect }: BottomNavProps) {
   return (
     <nav
-      className="fixed bottom-0 left-0 right-0 z-30 border-t border-line bg-elevated/95 backdrop-blur-md safe-bottom"
+      className="fixed bottom-0 left-0 right-0 z-30 border-t border-line bg-elevated safe-bottom"
       aria-label="Navegación principal"
     >
       <div className="mx-auto flex h-16 max-w-2xl items-center justify-around px-3">

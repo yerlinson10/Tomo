@@ -56,11 +56,11 @@ export function ProgressPage({
 
   return (
     <div className="flex h-full flex-col bg-app text-fg">
-      <header className="safe-top border-b border-line bg-app/95 px-4 pb-3 pt-3 backdrop-blur-sm">
+      <header className="safe-top border-b border-line bg-app px-4 pb-3 pt-3">
         <div className="mx-auto flex max-w-2xl items-center justify-between">
           <div className="flex min-w-0 items-center gap-1">
             <AppMenuButton onOpen={onOpenMenu} />
-            <h1 className="text-[28px] font-bold tracking-tight text-fg">
+            <h1 className="font-editorial text-[28px] font-semibold tracking-tight text-fg">
               Tu progreso
             </h1>
           </div>
@@ -121,7 +121,7 @@ export function ProgressPage({
           {/* Weekly Activity Strip */}
           <section className="card-tactile rounded-2xl p-4">
             <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-muted">
+              <h2 className="text-xs font-medium text-muted">
                 Esta semana
               </h2>
               <span className="tabular-nums text-[11px] font-medium text-brand">
@@ -192,7 +192,7 @@ export function ProgressPage({
           <section className="card-tactile rounded-2xl p-4">
             <div className="mb-3 flex items-center gap-2">
               <Target className="h-4 w-4 text-brand" />
-              <h2 className="text-xs font-bold uppercase tracking-wider text-muted">
+              <h2 className="text-xs font-medium text-muted">
                 Meta diaria
               </h2>
             </div>
@@ -219,7 +219,7 @@ export function ProgressPage({
 
           {/* Milestones / Badges */}
           <section className="space-y-2">
-            <h2 className="px-1 text-xs font-bold uppercase tracking-wider text-muted">
+            <h2 className="px-1 text-xs font-medium text-muted">
               Logros
             </h2>
             <div className="grid grid-cols-2 gap-2.5">

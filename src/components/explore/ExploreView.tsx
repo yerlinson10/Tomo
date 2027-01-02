@@ -4,6 +4,7 @@ import {
   Loader2,
   Search,
   Settings2,
+  SlidersHorizontal,
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -16,6 +17,7 @@ import type {
   RemoteBook,
 } from "../../types/catalog";
 import { AppMenuButton } from "../layout/AppMenu";
+import { BottomSheet } from "../layout/BottomSheet";
 import { BookCover } from "../library/BookCard";
 import { DownloadBanner } from "../library/DownloadBanner";
 import { OpdsManagerSheet } from "./OpdsManagerSheet";
@@ -161,6 +163,7 @@ export function ExploreView({
   const [selectedBook, setSelectedBook] = useState<RemoteBook | null>(null);
   const [catalogs, setCatalogs] = useState<OpdsCatalog[]>([]);
   const [managerOpen, setManagerOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [opdsFeed, setOpdsFeed] = useState<OpdsFeedResult | null>(null);
   const [opdsHistory, setOpdsHistory] = useState<string[]>([]);
 
@@ -357,11 +360,11 @@ export function ExploreView({
 
   return (
     <div className="animate-view-enter flex h-full flex-col bg-app text-fg">
-      <header className="safe-top relative border-b border-line bg-app/95 px-4 pb-3 pt-3 backdrop-blur-sm">
+      <header className="safe-top relative border-b border-line bg-app px-4 pb-3 pt-3">
         <div className="mx-auto flex max-w-2xl items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-1">
             <AppMenuButton onOpen={onOpenMenu} />
-            <h1 className="text-[28px] font-bold tracking-tight text-fg">
+            <h1 className="font-editorial text-[28px] font-semibold tracking-tight text-fg">
               Explorar
             </h1>
           </div>
@@ -377,89 +380,60 @@ export function ExploreView({
           )}
         </div>
 
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (source === "opds") setSource("all");
-            else void executeSearch(source, query, language, 1, false);
-          }}
-          className="mx-auto mt-3 flex max-w-2xl items-center gap-2 rounded-2xl border border-line bg-surface px-3.5 py-2 transition-colors focus-within:border-[var(--brand)]"
-        >
-          {loading ? (
-            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-brand" />
-          ) : (
-            <Search className="h-4 w-4 shrink-0 text-muted" />
-          )}
-          <input
-            type="text"
-            inputMode="search"
-            enterKeyHint="search"
-            value={query}
-            onChange={(e) => {
+        <div className="mx-auto mt-3 flex max-w-2xl items-center gap-2">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
               if (source === "opds") setSource("all");
-              setQuery(e.target.value);
+              else void executeSearch(source, query, language, 1, false);
             }}
-            placeholder="Buscar título, autor o género…"
-            className="w-full bg-transparent text-sm text-fg outline-none placeholder:text-muted"
-          />
-          {query && (
-            <button
-              type="button"
-              onClick={() => setQuery("")}
-              className="btn-icon flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted hover:text-fg"
-              aria-label="Limpiar búsqueda"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </form>
-
-        <div className="no-scrollbar mx-auto mt-2.5 flex max-w-2xl gap-1.5 overflow-x-auto">
-          {SOURCES.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setSource(item.id)}
-              className={`shrink-0 rounded-full border px-3.5 py-1 text-xs font-medium transition-all duration-150 active:scale-95 ${
-                source === item.id
-                  ? "border-transparent bg-accent"
-                  : "border-line bg-surface text-muted hover:text-fg"
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-
-        {source !== "opds" && (
-          <div className="no-scrollbar mx-auto mt-2 flex max-w-2xl gap-1.5 overflow-x-auto">
-            {LANGUAGES.map((lang) => (
+            className="flex min-w-0 flex-1 items-center gap-2 rounded-2xl border border-line bg-surface px-3.5 py-2 transition-colors focus-within:border-[var(--brand)]"
+          >
+            {loading ? (
+              <Loader2 className="h-4 w-4 shrink-0 animate-spin text-brand" />
+            ) : (
+              <Search className="h-4 w-4 shrink-0 text-muted" />
+            )}
+            <input
+              type="text"
+              inputMode="search"
+              enterKeyHint="search"
+              value={query}
+              onChange={(e) => {
+                if (source === "opds") setSource("all");
+                setQuery(e.target.value);
+              }}
+              placeholder="Buscar título, autor o género…"
+              className="w-full bg-transparent text-sm text-fg outline-none placeholder:text-muted"
+            />
+            {query && (
               <button
-                key={lang.id}
                 type="button"
-                onClick={() => setLanguage(lang.id)}
-                className={`shrink-0 rounded-full border px-3.5 py-1 text-xs font-medium transition-all duration-150 active:scale-95 ${
-                  language === lang.id
-                    ? "border-transparent bg-accent"
-                    : "border-line bg-surface text-muted hover:text-fg"
-                }`}
+                onClick={() => setQuery("")}
+                className="btn-icon flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted hover:text-fg"
+                aria-label="Limpiar búsqueda"
               >
-                {lang.label}
+                <X className="h-3.5 w-3.5" />
               </button>
-            ))}
-            {!query.trim() &&
-              QUICK_TOPICS.map((topic) => (
-                <button
-                  key={topic.label}
-                  type="button"
-                  onClick={() => setQuery(topic.query)}
-                  className="btn-soft shrink-0 rounded-full px-3 py-1 text-xs font-medium"
-                >
-                  {topic.label}
-                </button>
-              ))}
-          </div>
-        )}
+            )}
+          </form>
+
+          <button
+            type="button"
+            onClick={() => setFiltersOpen(true)}
+            className="btn-soft relative flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-2xl text-fg"
+            aria-label="Filtros"
+            title="Filtros"
+          >
+            <SlidersHorizontal className="h-4 w-4" />
+            {(source !== "all" || language !== "es") && (
+              <span
+                aria-hidden="true"
+                className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-brand"
+              />
+            )}
+          </button>
+        </div>
 
         {/* Indeterminate progress bar when searching */}
         {loading && (
@@ -544,7 +518,7 @@ export function ExploreView({
                   {/* Featured horizontal bookshelf */}
                   {featuredShelf.length > 0 && (
                     <section className="border-b border-line pt-4 pb-5">
-                      <p className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-muted">
+                      <p className="mb-3 text-xs font-medium text-muted">
                         Destacados
                       </p>
                       <div className="no-scrollbar -mx-1 flex gap-3.5 overflow-x-auto px-1">
@@ -562,7 +536,7 @@ export function ExploreView({
                               coverPath={b.coverUrl}
                               size="grid"
                             />
-                            <p className="mt-2 line-clamp-2 text-xs font-semibold leading-snug text-fg">
+                            <p className="font-editorial mt-2 line-clamp-2 text-xs font-semibold leading-snug text-fg">
                               {b.title}
                             </p>
                             <p className="mt-0.5 truncate text-[10px] text-muted">
@@ -575,7 +549,7 @@ export function ExploreView({
                   )}
 
                   <div className="pt-2">
-                    <p className="pt-2 text-[11px] font-semibold uppercase tracking-wider text-muted">
+                    <p className="pt-2 text-xs font-medium text-muted">
                       {query.trim()
                         ? `Resultados (${books.length})`
                         : "Catálogo"}
@@ -655,7 +629,7 @@ export function ExploreView({
             </div>
           ) : (
             <div className="divide-y divide-[var(--border)] pt-2">
-              <p className="py-2 text-[11px] font-semibold uppercase tracking-wider text-muted">
+              <p className="py-2 text-xs font-medium text-muted">
                 Catálogos integrados
               </p>
               {BUILTIN_OPDS_PRESETS.map((preset) => (
@@ -679,7 +653,7 @@ export function ExploreView({
 
               {catalogs.length > 0 && (
                 <>
-                  <p className="pt-4 pb-2 text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  <p className="pt-4 pb-2 text-xs font-medium text-muted">
                     Tus catálogos OPDS
                   </p>
                   {catalogs.map((cat) => (
@@ -729,6 +703,105 @@ export function ExploreView({
         }}
         onOpenFeed={(url) => void openOpdsFeed(url)}
       />
+
+      <BottomSheet
+        open={filtersOpen}
+        onClose={() => setFiltersOpen(false)}
+        title="Filtros"
+      >
+        <div className="space-y-5 pb-2">
+          <div className="space-y-2">
+            <p className="text-xs font-medium text-muted">Fuente</p>
+            <div className="flex flex-wrap gap-2">
+              {SOURCES.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setSource(item.id)}
+                  className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-all duration-150 active:scale-95 ${
+                    source === item.id
+                      ? "border-transparent bg-accent"
+                      : "border-line bg-surface text-muted hover:text-fg"
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {source !== "opds" && (
+            <>
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-muted">Idioma</p>
+                <div className="flex flex-wrap gap-2">
+                  {LANGUAGES.map((lang) => (
+                    <button
+                      key={lang.id}
+                      type="button"
+                      onClick={() => setLanguage(lang.id)}
+                      className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-all duration-150 active:scale-95 ${
+                        language === lang.id
+                          ? "border-transparent bg-accent"
+                          : "border-line bg-surface text-muted hover:text-fg"
+                      }`}
+                    >
+                      {lang.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-muted">Temas</p>
+                <div className="flex flex-wrap gap-2">
+                  {QUICK_TOPICS.map((topic) => (
+                    <button
+                      key={topic.label}
+                      type="button"
+                      onClick={() => {
+                        setQuery(topic.query);
+                        setFiltersOpen(false);
+                      }}
+                      className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-all duration-150 active:scale-95 ${
+                        query.trim().toLowerCase() === topic.query.toLowerCase() &&
+                        topic.query !== ""
+                          ? "border-transparent bg-accent"
+                          : "border-line bg-surface text-muted hover:text-fg"
+                      }`}
+                    >
+                      {topic.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+
+          <div className="flex items-center gap-2 pt-2">
+            {(source !== "all" || language !== "es" || query.trim() !== "") && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSource("all");
+                  setLanguage("es");
+                  setQuery("");
+                }}
+                className="btn-soft flex-1 rounded-2xl py-2.5 text-xs font-semibold"
+              >
+                Restablecer
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setFiltersOpen(false)}
+              className="btn-primary flex-1 rounded-2xl py-2.5 text-xs font-semibold"
+            >
+              Listo
+            </button>
+          </div>
+        </div>
+      </BottomSheet>
     </div>
   );
 }

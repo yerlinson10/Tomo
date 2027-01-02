@@ -21,7 +21,7 @@ export function TtsPlayerBar({
 }: TtsPlayerBarProps) {
   return (
     <div className="fixed bottom-0 left-0 right-0 z-50 px-3 pb-3 safe-bottom">
-      <div className="mx-auto max-w-2xl rounded-[28px] border border-line bg-elevated/95 px-3 py-2.5 shadow-[var(--card-shadow)] backdrop-blur-md">
+      <div className="mx-auto max-w-2xl rounded-[28px] border border-line bg-elevated px-3 py-2.5 shadow-[var(--card-shadow)]">
         <div className="mb-2 flex items-center gap-2 px-1">
           <p className="min-w-0 flex-1 truncate text-[11px] font-medium text-muted">{label}</p>
           <button

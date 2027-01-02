@@ -66,7 +66,7 @@ export function ReaderChrome({
 
       {/* Smooth sliding top bar */}
       <header
-        className={`fixed left-0 right-0 top-0 z-40 border-b border-line bg-elevated/95 backdrop-blur-md transition-all duration-200 ease-out safe-top ${
+        className={`fixed left-0 right-0 top-0 z-40 border-b border-line bg-elevated transition-all duration-200 ease-out safe-top ${
           visible
             ? "translate-y-0 opacity-100"
             : "pointer-events-none -translate-y-full opacity-0"
@@ -118,7 +118,7 @@ export function ReaderChrome({
 
       {/* Smooth sliding bottom bar */}
       <footer
-        className={`fixed bottom-0 left-0 right-0 z-40 border-t border-line bg-elevated/95 backdrop-blur-md transition-all duration-200 ease-out safe-bottom ${
+        className={`fixed bottom-0 left-0 right-0 z-40 border-t border-line bg-elevated transition-all duration-200 ease-out safe-bottom ${
           visible
             ? "translate-y-0 opacity-100"
             : "pointer-events-none translate-y-full opacity-0"
