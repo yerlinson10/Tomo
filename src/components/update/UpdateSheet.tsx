@@ -1,5 +1,6 @@
 import { BottomSheet } from "../layout/BottomSheet";
 import type { UpdateManifest, UpdateProgressEvent, UpdateUiStatus } from "../../types/update";
+import { UpdateNotes } from "./UpdateNotes";
 
 interface UpdateSheetProps {
   open: boolean;
@@ -48,11 +49,7 @@ export function UpdateSheet({
           </p>
         </div>
 
-        {manifest?.notes && (
-          <p className="whitespace-pre-wrap rounded-2xl border border-line bg-surface px-3 py-2.5 text-sm leading-relaxed text-fg">
-            {manifest.notes}
-          </p>
-        )}
+        {manifest?.notes && <UpdateNotes notes={manifest.notes} />}
 
         {(status === "downloading" || status === "checking") && (
           <div>

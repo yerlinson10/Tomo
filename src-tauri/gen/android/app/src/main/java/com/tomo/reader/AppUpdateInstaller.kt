@@ -1,15 +1,14 @@
 package com.tomo.reader
 
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
+import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import android.provider.Settings
-import androidx.core.content.FileProvider
 import java.io.File
 import java.security.MessageDigest
 
@@ -47,6 +46,10 @@ object AppUpdateInstaller {
     val flags = signingFlags()
     val archive = packageArchiveInfo(context.packageManager, apk.absolutePath, flags)
       ?: return "El archivo descargado no es un APK válido"
+    archive.applicationInfo?.apply {
+      sourceDir = apk.absolutePath
+      publicSourceDir = apk.absolutePath
+    }
 
     if (archive.packageName != EXPECTED_PACKAGE) {
       return "El APK no pertenece a Tomo"
@@ -83,18 +86,35 @@ object AppUpdateInstaller {
     }
 
     val apk = File(path)
-    val uri = FileProvider.getUriForFile(
-      context,
-      "${context.packageName}.fileprovider",
-      apk
-    )
-    val intent = Intent(Intent.ACTION_VIEW).apply {
-      setDataAndType(uri, "application/vnd.android.package-archive")
-      addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    val installer = context.packageManager.packageInstaller
+    val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+      setAppPackageName(EXPECTED_PACKAGE)
+      setSize(apk.length())
     }
-    Handler(Looper.getMainLooper()).post {
-      context.startActivity(intent)
+    val sessionId = installer.createSession(params)
+    try {
+      installer.openSession(sessionId).use { session ->
+        apk.inputStream().use { input ->
+          session.openWrite("tomo-update.apk", 0, apk.length()).use { output ->
+            input.copyTo(output)
+            session.fsync(output)
+          }
+        }
+        val callback = Intent(context, UpdateInstallReceiver::class.java).apply {
+          action = UpdateInstallReceiver.ACTION_INSTALL_STATUS
+        }
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            PendingIntent.FLAG_MUTABLE
+          } else {
+            0
+          }
+        val pending = PendingIntent.getBroadcast(context, sessionId, callback, flags)
+        session.commit(pending.intentSender)
+      }
+    } catch (error: Exception) {
+      runCatching { installer.abandonSession(sessionId) }
+      throw IllegalStateException(error.message ?: "No se pudo abrir el instalador de Android", error)
     }
   }
 

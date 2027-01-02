@@ -1,6 +1,8 @@
 # JNI entry points used from Rust. Keep the class and method names.
 -keep class com.tomo.reader.ContentUriInfo { *; }
 -keep class com.tomo.reader.AppUpdateInstaller { *; }
+-keep class com.tomo.reader.UpdateInstallReceiver { *; }
+-keep class androidx.core.content.FileProvider { *; }
 
 # Add project specific ProGuard rules here.
 # You can control the set of applied configuration files using the
