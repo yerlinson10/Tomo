@@ -16,7 +16,10 @@ import { RemoteBookRow } from "../components/explore/RemoteBookRow";
 import { AppMenuButton } from "../components/layout/AppMenu";
 import { BookCover } from "../components/library/BookCard";
 import { DownloadBanner } from "../components/library/DownloadBanner";
+import { PullToRefresh } from "../components/ui/PullToRefresh";
 import type { useReadingStats } from "../hooks/useReadingStats";
+import { useScrollDirection } from "../hooks/useScrollDirection";
+import { haptic } from "../lib/haptics";
 import { api } from "../lib/ipc";
 import { buildReaderProfile, scoreCandidateBook } from "../lib/readerProfile";
 import type { BookSummary } from "../types/book";
@@ -36,6 +39,7 @@ interface HomePageProps {
   downloads: DownloadProgressEvent[];
   theme: ReaderTheme;
   statsSummary: StatsSummary;
+  reselectNonce?: number;
   onCycleTheme: () => void;
   onDownload: (book: RemoteBook) => void;
   onDismissDownload: (id: string) => void;
@@ -209,6 +213,7 @@ export function HomePage({
   books,
   downloads,
   theme,
+  reselectNonce = 0,
   onCycleTheme,
   onDownload,
   onDismissDownload,
@@ -227,6 +232,7 @@ export function HomePage({
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const mainScrollRef = useRef<HTMLElement | null>(null);
+  const { scrolled } = useScrollDirection(mainScrollRef);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const cursorRef = useRef({ planIndex: 0, page: 1 });
   const seenIdsRef = useRef<Set<string>>(new Set());
@@ -248,27 +254,32 @@ export function HomePage({
   }, [books]);
 
   // Carga progresiva: pinta en cuanto llega la PRIMERA semilla sin esperar a las demás
-  const loadInitialFeed = useCallback(async () => {
-    const runId = ++runIdRef.current;
-    loadingMoreRef.current = false;
-    setLoadingMore(false);
-    setHasMore(true);
+  const loadInitialFeed = useCallback(
+    async (forceRefresh = false) => {
+      const runId = ++runIdRef.current;
+      loadingMoreRef.current = false;
+      setLoadingMore(false);
+      setHasMore(true);
 
-    // 1. Hidratación instantánea (0ms) desde caché persistente si coincide el perfil
-    const cached = loadPersistedRecs(profile.signature);
-    if (cached && cached.length > 0) {
-      const filtered = cached.filter(
-        (c) => !ownedTitles.has(c.book.title.trim().toLowerCase())
-      );
-      seenIdsRef.current = new Set(filtered.map((c) => c.book.sourceId));
-      cursorRef.current = {
-        planIndex: Math.min(3, profile.queryPlan.length),
-        page: 1,
-      };
-      setRecommendations(filtered);
-      setLoadingInitial(false);
-      return;
-    }
+      // 1. Hidratación instantánea (0ms) desde caché persistente si coincide el perfil
+      if (!forceRefresh) {
+        const cached = loadPersistedRecs(profile.signature);
+        if (cached && cached.length > 0) {
+          const filtered = cached.filter(
+            (c) => !ownedTitles.has(c.book.title.trim().toLowerCase())
+          );
+          seenIdsRef.current = new Set(filtered.map((c) => c.book.sourceId));
+          cursorRef.current = {
+            planIndex: Math.min(3, profile.queryPlan.length),
+            page: 1,
+          };
+          setRecommendations(filtered);
+          setLoadingInitial(false);
+          return;
+        }
+      } else {
+        profileQueryCache.clear();
+      }
 
     setLoadingInitial(true);
     seenIdsRef.current = new Set();
@@ -350,7 +361,9 @@ export function HomePage({
       savePersistedRecs(profile.signature, finalSorted);
       setLoadingInitial(false);
     }
-  }, [profile, ownedTitles]);
+    },
+    [profile, ownedTitles]
+  );
 
   // Scroll infinito rápido: pide 2 semillas en paralelo y añade al instante
   const loadNextBatch = useCallback(async () => {
@@ -446,7 +459,14 @@ export function HomePage({
   }, [searchOpen]);
 
   useEffect(() => {
-    void loadInitialFeed();
+    if (reselectNonce > 0) {
+      if (feedMode !== "home") setFeedMode("home");
+      mainScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }, [reselectNonce]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    void loadInitialFeed(false);
   }, [profile.signature]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -479,7 +499,11 @@ export function HomePage({
 
   return (
     <div className="flex h-full flex-col bg-canvas text-ink">
-      <header className="safe-top bg-canvas px-4 pb-2 pt-3">
+      <header
+        className={`safe-top border-b bg-canvas px-4 pb-2 pt-3 transition-colors duration-200 ${
+          scrolled ? "border-border" : "border-transparent"
+        }`}
+      >
         <div className="mx-auto flex h-10 max-w-2xl items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-1">
             {feedMode === "for-you" ? (
@@ -586,6 +610,13 @@ export function HomePage({
         ref={mainScrollRef}
         className="animate-view-enter flex-1 overflow-y-auto px-4 pb-24"
       >
+        <PullToRefresh
+          scrollRef={mainScrollRef}
+          onRefresh={async () => {
+            await loadInitialFeed(true);
+            haptic("selection");
+          }}
+        >
         <div className="mx-auto max-w-2xl space-y-6 pt-3">
           <DownloadBanner
             downloads={downloads}
@@ -874,6 +905,7 @@ export function HomePage({
             </div>
           )}
         </div>
+        </PullToRefresh>
       </main>
 
       <RemoteBookDetailSheet

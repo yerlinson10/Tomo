@@ -1,5 +1,6 @@
 import { motion } from "framer-motion";
 import { BookmarkCheck, BookOpen, Compass, Home } from "lucide-react";
+import { haptic } from "../../lib/haptics";
 
 export type AppTab = "home" | "library" | "explore" | "progress" | "settings";
 
@@ -29,7 +30,10 @@ export function BottomNav({ activeTab, streak, onSelect }: BottomNavProps) {
             <button
               key={id}
               type="button"
-              onClick={() => onSelect(id)}
+              onClick={() => {
+                haptic("selection");
+                onSelect(id);
+              }}
               aria-current={active ? "page" : undefined}
               className={`relative flex flex-1 flex-col items-center justify-center gap-0.5 transition-colors active:opacity-75 ${
                 active ? "text-brand" : "text-ink-subtle hover:text-ink-muted"

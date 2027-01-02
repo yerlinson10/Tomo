@@ -25,6 +25,10 @@ declare global {
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<AppTab>("home");
+  const [tabReselect, setTabReselect] = useState<{ tab: AppTab; nonce: number }>({
+    tab: "home",
+    nonce: 0,
+  });
   const [exploreRequest, setExploreRequest] = useState<{
     query: string;
     nonce: number;
@@ -139,6 +143,17 @@ export default function App() {
     }
   }, [knownBooks]);
 
+  const handleSelectTab = useCallback(
+    (tab: AppTab) => {
+      if (tab === activeTab) {
+        setTabReselect((prev) => ({ tab, nonce: prev.nonce + 1 }));
+      } else {
+        setActiveTab(tab);
+      }
+    },
+    [activeTab]
+  );
+
   const handleGoExplore = useCallback((initialQuery?: string) => {
     if (initialQuery !== undefined) {
       setExploreRequest((prev) => ({
@@ -158,6 +173,7 @@ export default function App() {
           downloads={downloads}
           theme={settings.theme}
           statsSummary={summary}
+          reselectNonce={tabReselect.tab === "home" ? tabReselect.nonce : 0}
           onCycleTheme={cycleTheme}
           onDownload={(book) => {
             void startDownload(
@@ -184,6 +200,7 @@ export default function App() {
           refreshToken={libraryRefreshToken}
           theme={settings.theme}
           statsSummary={summary}
+          reselectNonce={tabReselect.tab === "library" ? tabReselect.nonce : 0}
           onCycleTheme={cycleTheme}
           onDismissDownload={dismiss}
           onOpenBook={(id, jump) => {
@@ -202,6 +219,7 @@ export default function App() {
           onOpenMenu={() => setMenuOpen(true)}
           downloads={downloads}
           externalSearch={exploreRequest}
+          reselectNonce={tabReselect.tab === "explore" ? tabReselect.nonce : 0}
           onDownload={(book) => {
             void startDownload(
               book.title,
@@ -224,6 +242,7 @@ export default function App() {
           summary={summary}
           booksCount={knownBooks.length}
           finishedBooksCount={finishedBooksCount}
+          reselectNonce={tabReselect.tab === "progress" ? tabReselect.nonce : 0}
           onChangeGoal={setDailyGoalMinutes}
           onStartReading={handleStartReadingFromProgress}
         />
@@ -243,7 +262,7 @@ export default function App() {
       <BottomNav
         activeTab={activeTab}
         streak={summary.streak}
-        onSelect={setActiveTab}
+        onSelect={handleSelectTab}
       />
 
       <AppMenu

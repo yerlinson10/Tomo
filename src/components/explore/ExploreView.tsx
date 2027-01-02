@@ -15,6 +15,8 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useScrollDirection } from "../../hooks/useScrollDirection";
+import { haptic } from "../../lib/haptics";
 import { api } from "../../lib/ipc";
 import type {
   DownloadProgressEvent,
@@ -27,6 +29,7 @@ import { AppMenuButton } from "../layout/AppMenu";
 import { BottomSheet } from "../layout/BottomSheet";
 import { BookCover } from "../library/BookCard";
 import { DownloadBanner } from "../library/DownloadBanner";
+import { PullToRefresh } from "../ui/PullToRefresh";
 import { OpdsManagerSheet } from "./OpdsManagerSheet";
 import { RemoteBookDetailSheet } from "./RemoteBookDetailSheet";
 import { RemoteBookRow } from "./RemoteBookRow";
@@ -170,6 +173,7 @@ function mergeUniqueBooks(prev: RemoteBook[], incoming: RemoteBook[]): RemoteBoo
 interface ExploreViewProps {
   downloads: DownloadProgressEvent[];
   externalSearch?: { query: string; nonce: number } | null;
+  reselectNonce?: number;
   onDownload: (book: RemoteBook) => void;
   onDismissDownload: (id: string) => void;
   onOpenBook: (bookId: string) => void;
@@ -179,6 +183,7 @@ interface ExploreViewProps {
 export function ExploreView({
   downloads,
   externalSearch,
+  reselectNonce = 0,
   onDownload,
   onDismissDownload,
   onOpenBook,
@@ -209,7 +214,19 @@ export function ExploreView({
   const prefetchTimerRef = useRef<number | null>(null);
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
   const mainScrollRef = useRef<HTMLElement | null>(null);
+  const { scrolled } = useScrollDirection(mainScrollRef);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (reselectNonce > 0) {
+      if (showAllList || query.trim()) {
+        setQuery("");
+        setShowAllList(false);
+        setSearchOpen(false);
+      }
+      mainScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }, [reselectNonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (searchOpen) {
@@ -423,7 +440,11 @@ export function ExploreView({
 
   return (
     <div className="flex h-full flex-col bg-canvas text-ink">
-      <header className="safe-top relative bg-canvas px-4 pb-2 pt-3">
+      <header
+        className={`safe-top relative border-b bg-canvas px-4 pb-2 pt-3 transition-colors duration-200 ${
+          scrolled ? "border-border" : "border-transparent"
+        }`}
+      >
         <div className="mx-auto flex h-10 max-w-2xl items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-1">
             {showAllList || query.trim() ? (
@@ -562,6 +583,15 @@ export function ExploreView({
         ref={mainScrollRef}
         className="animate-view-enter flex-1 overflow-y-auto px-4 pb-24"
       >
+        <PullToRefresh
+          scrollRef={mainScrollRef}
+          onRefresh={async () => {
+            if (source === "opds") return;
+            searchCache.delete(`${makeFilterKey(source, language, query)}|1`);
+            await executeSearch(source, query, language, 1, false);
+            haptic("selection");
+          }}
+        >
         <div className="mx-auto max-w-2xl">
           <DownloadBanner
             downloads={downloads}
@@ -1017,6 +1047,7 @@ export function ExploreView({
             </div>
           )}
         </div>
+        </PullToRefresh>
       </main>
 
       <RemoteBookDetailSheet

@@ -1,8 +1,10 @@
 import { motion } from "framer-motion";
 import { Award, BookmarkCheck, BookOpen, Target } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { StampStrip } from "../components/home/StampStrip";
 import { AppMenuButton } from "../components/layout/AppMenu";
 import { GoalRing } from "../components/progress/GoalRing";
+import { useScrollDirection } from "../hooks/useScrollDirection";
 import type { useReadingStats } from "../hooks/useReadingStats";
 
 type StatsSummary = ReturnType<typeof useReadingStats>["summary"];
@@ -11,6 +13,7 @@ interface ProgressPageProps {
   summary: StatsSummary;
   booksCount: number;
   finishedBooksCount: number;
+  reselectNonce?: number;
   onChangeGoal: (minutes: number) => void;
   onStartReading: () => void;
   onOpenMenu: () => void;
@@ -22,10 +25,19 @@ export function ProgressPage({
   summary,
   booksCount,
   finishedBooksCount,
+  reselectNonce = 0,
   onChangeGoal,
   onStartReading,
   onOpenMenu,
 }: ProgressPageProps) {
+  const mainScrollRef = useRef<HTMLElement | null>(null);
+  const { scrolled } = useScrollDirection(mainScrollRef);
+
+  useEffect(() => {
+    if (reselectNonce > 0) {
+      mainScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }, [reselectNonce]);
   const milestones = [
     {
       id: "first-page",
@@ -57,7 +69,11 @@ export function ProgressPage({
 
   return (
     <div className="flex h-full flex-col bg-canvas text-ink">
-      <header className="safe-top bg-canvas px-4 pb-2 pt-3">
+      <header
+        className={`safe-top border-b bg-canvas px-4 pb-2 pt-3 transition-colors duration-200 ${
+          scrolled ? "border-border" : "border-transparent"
+        }`}
+      >
         <div className="mx-auto flex h-10 max-w-2xl items-center justify-between">
           <div className="flex min-w-0 items-center gap-1">
             <AppMenuButton onOpen={onOpenMenu} />
@@ -74,7 +90,10 @@ export function ProgressPage({
         </div>
       </header>
 
-      <main className="animate-view-enter flex-1 overflow-y-auto px-4 pb-28">
+      <main
+        ref={mainScrollRef}
+        className="animate-view-enter flex-1 overflow-y-auto px-4 pb-28"
+      >
         <div className="mx-auto max-w-2xl space-y-5 py-3">
           <motion.section
             initial={{ opacity: 0, y: 10 }}

@@ -1,4 +1,5 @@
 import { Check, Heart, MoreVertical } from "lucide-react";
+import { useState } from "react";
 import { useLongPress } from "../../hooks/useLongPress";
 import { resolveLocalAssetUrl } from "../../lib/ipc";
 import type { BookSummary } from "../../types/book";
@@ -34,6 +35,9 @@ export function BookCover({
   size?: "sm" | "md" | "lg" | "grid" | "shelf";
 }) {
   const coverUrl = resolveLocalAssetUrl(coverPath);
+  const [imgLoaded, setImgLoaded] = useState(false);
+  const [imgError, setImgError] = useState(false);
+  const showImage = Boolean(coverUrl) && !imgError;
   const tone = getBookTone(title);
   const sizeClass =
     size === "sm"
@@ -50,18 +54,30 @@ export function BookCover({
     <div
       className={`relative shrink-0 overflow-hidden rounded-[var(--radius-chip)] border border-ink/10 ${sizeClass}`}
       style={{
-        ...(coverUrl ? undefined : { backgroundColor: tone.bg, color: tone.fg }),
+        ...(showImage && imgLoaded
+          ? undefined
+          : { backgroundColor: tone.bg, color: tone.fg }),
         boxShadow:
           "0 4px 12px -2px rgba(38, 33, 28, 0.14), inset -2px 0 0 rgba(255,250,240,0.16)",
       }}
     >
-      {coverUrl ? (
-        <img
-          src={coverUrl}
-          alt={title}
-          className="h-full w-full object-cover"
-          loading="lazy"
-        />
+      {showImage ? (
+        <>
+          {!imgLoaded && (
+            <div className="skeleton-shimmer absolute inset-0" aria-hidden="true" />
+          )}
+          <img
+            src={coverUrl!}
+            alt={title}
+            onLoad={() => setImgLoaded(true)}
+            onError={() => setImgError(true)}
+            className={`h-full w-full object-cover transition-opacity duration-300 ${
+              imgLoaded ? "opacity-100" : "opacity-0"
+            }`}
+            loading="lazy"
+            draggable={false}
+          />
+        </>
       ) : (
         <div className="relative flex h-full w-full flex-col justify-between p-2.5 pl-3.5">
           <div

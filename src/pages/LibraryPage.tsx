@@ -35,6 +35,8 @@ import {
 } from "../components/ui/FeedbackModal";
 import { useLibrary } from "../hooks/useLibrary";
 import type { useReadingStats } from "../hooks/useReadingStats";
+import { useScrollDirection } from "../hooks/useScrollDirection";
+import { haptic } from "../lib/haptics";
 import { api } from "../lib/ipc";
 import { SnippetText } from "../lib/snippet";
 import type { BookSummary, Collection, SearchHit } from "../types/book";
@@ -50,6 +52,7 @@ interface LibraryPageProps {
   refreshToken: number;
   theme: ReaderTheme;
   statsSummary: StatsSummary;
+  reselectNonce?: number;
   onCycleTheme: () => void;
   onDismissDownload: (id: string) => void;
   onOpenBook: (
@@ -73,6 +76,7 @@ export function LibraryPage({
   refreshToken,
   theme,
   statsSummary,
+  reselectNonce = 0,
   onCycleTheme,
   onDismissDownload,
   onOpenBook,
@@ -114,6 +118,14 @@ export function LibraryPage({
   const seenReadyDownloadsRef = useRef<Set<string>>(new Set());
   const searchSeqRef = useRef(0);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const mainScrollRef = useRef<HTMLElement | null>(null);
+  const { scrolled, scrollingDown } = useScrollDirection(mainScrollRef);
+
+  useEffect(() => {
+    if (reselectNonce > 0) {
+      mainScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }, [reselectNonce]);
 
   const { books, loading, error, refresh, toggleFavorite, deleteBook } =
     useLibrary(false);
@@ -139,6 +151,7 @@ export function LibraryPage({
         !seenReadyDownloadsRef.current.has(d.downloadId)
       ) {
         seenReadyDownloadsRef.current.add(d.downloadId);
+        haptic("success");
         setFeedbackModal({
           variant: "added",
           title: "Añadido",
@@ -305,13 +318,18 @@ export function LibraryPage({
           ? `“${label}” se eliminó de tu biblioteca.`
           : `Se eliminaron ${ids.length} libros de tu biblioteca.`,
     });
+    haptic("warning");
   };
 
   const continuePct = continueBook ? Math.round(continueBook.progress * 100) : 0;
 
   return (
     <div className="relative flex h-full flex-col bg-canvas text-ink">
-      <header className="safe-top bg-canvas px-4 pb-2 pt-3">
+      <header
+        className={`safe-top border-b bg-canvas px-4 pb-2 pt-3 transition-colors duration-200 ${
+          scrolled ? "border-border" : "border-transparent"
+        }`}
+      >
         <div className="mx-auto flex h-10 max-w-2xl items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-1">
             <AppMenuButton onOpen={onOpenMenu} />
@@ -392,6 +410,7 @@ export function LibraryPage({
       </header>
 
       <main
+        ref={mainScrollRef}
         className={`animate-view-enter flex-1 overflow-y-auto px-4 ${
           selectionMode ? "pb-48" : "pb-28"
         }`}
@@ -640,6 +659,7 @@ export function LibraryPage({
                 onToggleFavorite={(id) => void toggleFavorite(id)}
                 onRequestDelete={(book) => setMenuBook(book)}
                 onLongPress={(book) => {
+                  haptic("medium");
                   setSelectionMode(true);
                   setSelectedIds(new Set([book.id]));
                 }}
@@ -652,14 +672,24 @@ export function LibraryPage({
         </div>
       </main>
 
-      {/* Botón flotante (+) en esquina inferior DERECHA */}
+      {/* Botón flotante (+) inteligente en esquina inferior DERECHA (se oculta al bajar) */}
       {!selectionMode && (
         <motion.button
           type="button"
+          initial={false}
+          animate={{
+            y: scrollingDown ? 88 : 0,
+            opacity: scrollingDown ? 0 : 1,
+            scale: scrollingDown ? 0.85 : 1,
+          }}
+          transition={{ type: "spring", stiffness: 360, damping: 28 }}
           whileTap={{ scale: 0.92 }}
-          transition={{ duration: 0.1 }}
-          onClick={() => void handleImport()}
+          onClick={() => {
+            haptic("light");
+            void handleImport();
+          }}
           aria-label="Añadir libro"
+          style={{ pointerEvents: scrollingDown ? "none" : "auto" }}
           className="fixed bottom-[72px] right-4 z-30 flex h-12 w-12 items-center justify-center rounded-full bg-brand text-brand-fg shadow-[var(--shadow-pill)] safe-bottom"
         >
           <Plus className="h-6 w-6" strokeWidth={2.3} />
