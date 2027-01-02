@@ -82,6 +82,7 @@ const GENRE_LIST = [
   { label: "Filosofía", query: "philosophy", icon: Sparkles },
   { label: "Misterio", query: "mystery", icon: Search },
   { label: "Historia", query: "history", icon: Globe },
+  { label: "Ciencia Ficción", query: "science fiction", icon: Sparkles },
   { label: "Aventura", query: "adventure", icon: Compass },
 ];
 
@@ -377,7 +378,18 @@ export function ExploreView({
     );
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [source, query, language, page, hasNext, loading, loadingMore, executeSearch]);
+  }, [
+    source,
+    query,
+    language,
+    page,
+    hasNext,
+    loading,
+    loadingMore,
+    showAllList,
+    books.length,
+    executeSearch,
+  ]);
 
   const openOpdsFeed = useCallback(async (url: string, pushHistory = true) => {
     setSource("opds");
@@ -407,6 +419,7 @@ export function ExploreView({
   const topThree = books.slice(0, 3);
   const alwaysBest = books.slice(0, 8);
   const topRated = books.slice(3, 11);
+  const catalogStream = books.slice(11);
 
   return (
     <div className="flex h-full flex-col bg-canvas text-ink">
@@ -473,7 +486,7 @@ export function ExploreView({
               aria-label="Filtros"
             >
               <SlidersHorizontal className="h-[18px] w-[18px]" />
-              {(source !== "all" || language !== "es") && (
+              {(source !== "all" || language !== "es" || query.trim() !== "") && (
                 <span
                   aria-hidden="true"
                   className="absolute right-2 top-2 h-2 w-2 rounded-full bg-brand"
@@ -822,6 +835,48 @@ export function ExploreView({
                     </button>
                   </div>
                 </section>
+
+                {/* 6. Catálogo continuo con scroll infinito */}
+                {catalogStream.length > 0 && (
+                  <section className="space-y-1">
+                    <div className="pb-1">
+                      <h2 className="text-[17px] font-bold tracking-tight text-ink">
+                        Más en el catálogo
+                      </h2>
+                      <p className="text-xs text-ink-muted">
+                        Desliza para seguir descubriendo libros gratuitos
+                      </p>
+                    </div>
+                    {catalogStream.map((b, idx) => (
+                      <RemoteBookRow
+                        key={`store-stream-${b.sourceId}-${idx}`}
+                        book={b}
+                        downloadStage={getDownloadForBook(b)?.stage}
+                        onSelect={setSelectedBook}
+                        onDownload={onDownload}
+                      />
+                    ))}
+                  </section>
+                )}
+
+                {hasNext && (
+                  <div ref={loadMoreRef} className="py-2">
+                    {loadingMore && (
+                      <div className="divide-y divide-border">
+                        {Array.from({ length: 3 }, (_, i) => (
+                          <div key={i} className="flex items-center gap-3.5 py-3.5">
+                            <div className="skeleton-shimmer h-20 w-14 shrink-0 rounded-[var(--radius-chip)]" />
+                            <div className="min-w-0 flex-1 space-y-2">
+                              <div className="skeleton-shimmer h-3.5 w-3/4 rounded-full" />
+                              <div className="skeleton-shimmer h-3 w-1/2 rounded-full" />
+                            </div>
+                            <div className="skeleton-shimmer h-9 w-9 shrink-0 rounded-full" />
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             ) : (
               /* Vista Lista completa / Resultados de búsqueda */
@@ -846,15 +901,20 @@ export function ExploreView({
                 ))}
 
                 {hasNext && (
-                  <div
-                    ref={loadMoreRef}
-                    className="flex items-center justify-center gap-2 py-6 text-xs text-ink-muted"
-                  >
+                  <div ref={loadMoreRef} className="py-2">
                     {loadingMore && (
-                      <>
-                        <Loader2 className="h-4 w-4 animate-spin text-brand" />
-                        <span>Cargando más libros…</span>
-                      </>
+                      <div className="divide-y divide-border">
+                        {Array.from({ length: 3 }, (_, i) => (
+                          <div key={i} className="flex items-center gap-3.5 py-3.5">
+                            <div className="skeleton-shimmer h-20 w-14 shrink-0 rounded-[var(--radius-chip)]" />
+                            <div className="min-w-0 flex-1 space-y-2">
+                              <div className="skeleton-shimmer h-3.5 w-3/4 rounded-full" />
+                              <div className="skeleton-shimmer h-3 w-1/2 rounded-full" />
+                            </div>
+                            <div className="skeleton-shimmer h-9 w-9 shrink-0 rounded-full" />
+                          </div>
+                        ))}
+                      </div>
                     )}
                   </div>
                 )}
@@ -1009,25 +1069,60 @@ export function ExploreView({
           </div>
 
           {source !== "opds" && (
-            <div className="space-y-2">
-              <p className="text-xs font-medium text-ink-muted">Idioma</p>
-              <div className="flex flex-wrap gap-2">
-                {LANGUAGES.map((lang) => (
-                  <button
-                    key={lang.id}
-                    type="button"
-                    onClick={() => setLanguage(lang.id)}
-                    className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-all duration-150 active:scale-95 ${
-                      language === lang.id
-                        ? "border-transparent bg-brand text-brand-fg"
-                        : "border-border bg-surface text-ink-muted hover:text-ink"
-                    }`}
-                  >
-                    {lang.label}
-                  </button>
-                ))}
+            <>
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-ink-muted">Idioma</p>
+                <div className="flex flex-wrap gap-2">
+                  {LANGUAGES.map((lang) => (
+                    <button
+                      key={lang.id}
+                      type="button"
+                      onClick={() => setLanguage(lang.id)}
+                      className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-all duration-150 active:scale-95 ${
+                        language === lang.id
+                          ? "border-transparent bg-brand text-brand-fg"
+                          : "border-border bg-surface text-ink-muted hover:text-ink"
+                      }`}
+                    >
+                      {lang.label}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-ink-muted">Géneros</p>
+                <div className="flex flex-wrap gap-2">
+                  {GENRE_LIST.map((genre) => {
+                    const active =
+                      query.trim().toLowerCase() === genre.query.toLowerCase();
+                    return (
+                      <button
+                        key={genre.label}
+                        type="button"
+                        onClick={() => {
+                          if (active) {
+                            setQuery("");
+                            setShowAllList(false);
+                          } else {
+                            setQuery(genre.query);
+                            setShowAllList(true);
+                            setFiltersOpen(false);
+                          }
+                        }}
+                        className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-all duration-150 active:scale-95 ${
+                          active
+                            ? "border-transparent bg-brand text-brand-fg"
+                            : "border-border bg-surface text-ink-muted hover:text-ink"
+                        }`}
+                      >
+                        {genre.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
           )}
 
           <div className="flex items-center gap-2 pt-2">
