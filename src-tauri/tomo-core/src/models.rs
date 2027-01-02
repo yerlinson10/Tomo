@@ -41,6 +41,28 @@ impl BookFormat {
             .ok_or_else(|| AppError::UnsupportedFormat("missing extension".to_string()))?;
         Self::from_str_loose(ext)
     }
+
+    /// Maps a MIME type to a book format. Generic types such as
+    /// `application/octet-stream` or `application/zip` return `None` so the
+    /// caller can inspect the file contents instead.
+    pub fn from_mime(mime: &str) -> Option<Self> {
+        let m = mime
+            .split(';')
+            .next()
+            .unwrap_or(mime)
+            .trim()
+            .to_ascii_lowercase();
+        match m.as_str() {
+            "application/epub+zip" | "application/epub" => Some(Self::Epub),
+            "application/pdf" | "application/x-pdf" => Some(Self::Pdf),
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document" => {
+                Some(Self::Docx)
+            }
+            "text/markdown" | "text/x-markdown" => Some(Self::Md),
+            "text/plain" => Some(Self::Txt),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

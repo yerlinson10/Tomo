@@ -71,6 +71,20 @@ const SORT_LABELS: Record<LibrarySort, string> = {
   progress: "Progreso",
 };
 
+const BOOK_FILE_NAME = /\.(epub|pdf|docx|md|markdown|txt)$/i;
+
+function pickerFileName(selected: string): string | null {
+  const last = selected.split(/[/\\]/).pop() ?? "";
+  let decoded = last;
+  try {
+    decoded = decodeURIComponent(last);
+  } catch {
+    decoded = last;
+  }
+  const name = decoded.split(":").pop() ?? decoded;
+  return BOOK_FILE_NAME.test(name) ? name : null;
+}
+
 export function LibraryPage({
   downloads,
   refreshToken,
@@ -290,8 +304,7 @@ export function LibraryPage({
         ],
       });
       if (!selected || typeof selected !== "string") return;
-      const name = selected.split(/[/\\]/).pop() ?? null;
-      await api.startImportBook(selected, name);
+      await api.startImportBook(selected, pickerFileName(selected));
     } catch (e) {
       setStatusError(e instanceof Error ? e.message : String(e));
     }

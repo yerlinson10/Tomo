@@ -1,3 +1,7 @@
+# JNI entry points used from Rust. Keep the class and method names.
+-keep class com.tomo.reader.ContentUriInfo { *; }
+-keep class com.tomo.reader.AppUpdateInstaller { *; }
+
 # Add project specific ProGuard rules here.
 # You can control the set of applied configuration files using the
 # proguardFiles setting in build.gradle.

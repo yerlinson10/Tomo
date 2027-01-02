@@ -1,3 +1,4 @@
+use crate::android_content;
 use crate::AppState;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -11,32 +12,119 @@ use tomo_core::db::books::{
 use tomo_core::db::chapters::get_toc;
 use tomo_core::db::collections as db_col;
 use tomo_core::error::{AppError, AppResult};
+use tomo_core::format_detect::detect_book_format;
 use tomo_core::importer::{commit_parsed_book, parse_staged_file};
 use tomo_core::models::{
-    BookDetail, BookFormat, BookMetadataPatch, BookSummary, Collection, DownloadProgressEvent,
+    AppPaths, BookDetail, BookFormat, BookMetadataPatch, BookSummary, Collection,
+    DownloadProgressEvent,
 };
 use uuid::Uuid;
 
-fn infer_format(uri: &str, file_name: Option<&str>) -> AppResult<BookFormat> {
-    if let Some(name) = file_name {
-        if let Ok(fmt) = BookFormat::from_path(Path::new(name)) {
-            return Ok(fmt);
+fn percent_decode(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hex = &input[i + 1..i + 3];
+            if let Ok(value) = u8::from_str_radix(hex, 16) {
+                out.push(value);
+                i += 3;
+                continue;
+            }
         }
+        out.push(bytes[i]);
+        i += 1;
     }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn last_uri_segment(uri: &str) -> Option<String> {
     let clean = uri.split('?').next().unwrap_or(uri);
     let clean = clean.split('#').next().unwrap_or(clean);
-    if let Ok(fmt) = BookFormat::from_path(Path::new(clean)) {
-        return Ok(fmt);
-    }
-    let lower = clean.to_ascii_lowercase();
-    for ext in ["epub", "pdf", "docx", "md", "markdown", "txt"] {
-        if lower.ends_with(ext) {
-            return BookFormat::from_str_loose(ext);
+    if let Ok(url) = clean.parse::<tauri::Url>() {
+        if let Some(segment) = url.path_segments().and_then(|mut s| s.next_back()) {
+            let decoded = percent_decode(segment);
+            if !decoded.is_empty() {
+                return Some(decoded);
+            }
         }
     }
-    Err(AppError::UnsupportedFormat(format!(
-        "Cannot determine book format from URI: {uri}"
-    )))
+    Path::new(clean)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .map(percent_decode)
+}
+
+fn is_opaque_android_name(name: &str) -> bool {
+    let decoded = percent_decode(name);
+    let lower = decoded.to_ascii_lowercase();
+    lower == "document"
+        || lower.starts_with("document:")
+        || lower.starts_with("raw:")
+        || lower.starts_with("msf:")
+        || lower.starts_with("image:")
+        || lower.starts_with("video:")
+        || lower.starts_with("audio:")
+}
+
+fn useful_file_name(name: Option<&str>) -> Option<String> {
+    let raw = name?.trim();
+    if raw.is_empty() || raw.contains("://") {
+        return None;
+    }
+    let decoded = percent_decode(raw);
+    let candidate = decoded
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or(decoded.as_str())
+        .trim();
+    if candidate.is_empty() || is_opaque_android_name(candidate) {
+        return None;
+    }
+    Some(candidate.to_string())
+}
+
+fn resolve_import_name(uri: &str, file_name: Option<&str>) -> Option<String> {
+    if let Some(name) = useful_file_name(file_name) {
+        return Some(name);
+    }
+    if uri.starts_with("content://") {
+        if let Some(name) = useful_file_name(android_content::display_name(uri).as_deref()) {
+            return Some(name);
+        }
+    }
+    useful_file_name(last_uri_segment(uri).as_deref())
+}
+
+fn resolve_import_mime(uri: &str) -> Option<String> {
+    if uri.starts_with("content://") {
+        android_content::mime_type(uri)
+    } else {
+        None
+    }
+}
+
+fn infer_format_hint(uri: &str, file_name: Option<&str>, mime: Option<&str>) -> Option<BookFormat> {
+    if let Some(name) = file_name {
+        if let Ok(fmt) = BookFormat::from_path(Path::new(name)) {
+            return Some(fmt);
+        }
+    }
+    if let Some(segment) = last_uri_segment(uri) {
+        if let Ok(fmt) = BookFormat::from_path(Path::new(&segment)) {
+            return Some(fmt);
+        }
+        let lower = segment.to_ascii_lowercase();
+        for ext in ["epub", "pdf", "docx", "md", "markdown", "txt"] {
+            if lower.ends_with(&format!(".{ext}")) {
+                return BookFormat::from_str_loose(ext).ok();
+            }
+        }
+    }
+    // text/plain is too generic: a nameless PDF/EPUB can be reported that way.
+    mime.and_then(BookFormat::from_mime)
+        .filter(|fmt| *fmt != BookFormat::Txt)
 }
 
 fn fallback_display_title(uri: &str, file_name: Option<&str>) -> String {
@@ -51,8 +139,54 @@ fn fallback_display_title(uri: &str, file_name: Option<&str>) -> String {
                 .trim()
                 .to_string()
         })
-        .filter(|s| !s.is_empty())
+        .filter(|s| !s.is_empty() && !is_opaque_android_name(s))
         .unwrap_or_else(|| "Documento".to_string())
+}
+
+fn stage_imported_file(
+    app: &AppHandle,
+    paths: &AppPaths,
+    book_id: &str,
+    uri: &str,
+    file_name: Option<&str>,
+) -> AppResult<(PathBuf, BookFormat, String)> {
+    let resolved_name = resolve_import_name(uri, file_name);
+    let mime = resolve_import_mime(uri);
+    let title = fallback_display_title(uri, resolved_name.as_deref());
+    let hint = infer_format_hint(uri, resolved_name.as_deref(), mime.as_deref());
+
+    let staging_path = paths.books_dir.join(format!("{book_id}.import"));
+    if let Err(err) = copy_uri_to_local(app, uri, &staging_path) {
+        let _ = std::fs::remove_file(&staging_path);
+        return Err(err);
+    }
+
+    let format = match hint {
+        Some(fmt) => fmt,
+        None => match detect_book_format(
+            &staging_path,
+            resolved_name.as_deref(),
+            mime.as_deref(),
+        ) {
+            Ok(fmt) => fmt,
+            Err(err) => {
+                let _ = std::fs::remove_file(&staging_path);
+                return Err(err);
+            }
+        },
+    };
+
+    let dest_path = paths
+        .books_dir
+        .join(format!("{book_id}.{}", format.as_str()));
+    if staging_path != dest_path {
+        if let Err(err) = std::fs::rename(&staging_path, &dest_path) {
+            let copy_result = std::fs::copy(&staging_path, &dest_path);
+            let _ = std::fs::remove_file(&staging_path);
+            copy_result.map_err(|_| AppError::Io(err))?;
+        }
+    }
+    Ok((dest_path, format, title))
 }
 
 fn copy_uri_to_local(app: &AppHandle, uri: &str, dest_path: &Path) -> AppResult<()> {
@@ -313,17 +447,12 @@ pub async fn import_book_from_uri(
     file_name: Option<String>,
 ) -> AppResult<BookSummary> {
     state.paths.ensure_dirs()?;
-    let format = infer_format(&uri, file_name.as_deref())?;
     let book_id = Uuid::new_v4().to_string();
-    let dest_path: PathBuf = state
-        .paths
-        .books_dir
-        .join(format!("{book_id}.{}", format.as_str()));
-    let fallback_title = fallback_display_title(&uri, file_name.as_deref());
     let paths = state.paths.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
-        copy_uri_to_local(&app, &uri, &dest_path)?;
+        let (dest_path, format, fallback_title) =
+            stage_imported_file(&app, &paths, &book_id, &uri, file_name.as_deref())?;
         // Parse completely outside the SQLite lock so other reads/UI stay responsive
         let parsed = parse_staged_file(&paths, &book_id, &dest_path, format, Some(&fallback_title))?;
         let st = app.state::<AppState>();
@@ -348,14 +477,12 @@ pub async fn start_import_book(
     file_name: Option<String>,
 ) -> AppResult<String> {
     state.paths.ensure_dirs()?;
-    let format = infer_format(&uri, file_name.as_deref())?;
     let book_id = Uuid::new_v4().to_string();
     let job_id = format!("import-{book_id}");
-    let dest_path = state
-        .paths
-        .books_dir
-        .join(format!("{book_id}.{}", format.as_str()));
-    let title = fallback_display_title(&uri, file_name.as_deref());
+    let title = fallback_display_title(
+        &uri,
+        resolve_import_name(&uri, file_name.as_deref()).as_deref(),
+    );
     let paths = state.paths.clone();
 
     let _ = app.emit(
@@ -373,10 +500,15 @@ pub async fn start_import_book(
 
     let job_id_ret = job_id.clone();
     tauri::async_runtime::spawn_blocking(move || {
+        let mut staged_paths: Vec<PathBuf> = Vec::new();
         let res = (|| -> AppResult<BookSummary> {
-            copy_uri_to_local(&app, &uri, &dest_path)?;
+            let (dest_path, format, parsed_title) =
+                stage_imported_file(&app, &paths, &book_id, &uri, file_name.as_deref())?;
+            staged_paths.push(dest_path.clone());
+            staged_paths.push(paths.books_dir.join(format!("{book_id}.import")));
             // Heavy parsing runs lock-free so reading/searching never freezes
-            let parsed = parse_staged_file(&paths, &book_id, &dest_path, format, Some(&title))?;
+            let parsed =
+                parse_staged_file(&paths, &book_id, &dest_path, format, Some(&parsed_title))?;
             let st = app.state::<AppState>();
             let mut db = st
                 .db
@@ -401,7 +533,10 @@ pub async fn start_import_book(
                 );
             }
             Err(e) => {
-                let _ = std::fs::remove_file(&dest_path);
+                for path in staged_paths {
+                    let _ = std::fs::remove_file(path);
+                }
+                let _ = std::fs::remove_file(paths.books_dir.join(format!("{book_id}.import")));
                 let _ = app.emit(
                     "download-progress",
                     DownloadProgressEvent {

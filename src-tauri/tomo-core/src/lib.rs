@@ -1,5 +1,6 @@
 pub mod db;
 pub mod error;
+pub mod format_detect;
 pub mod importer;
 pub mod models;
 pub mod parsers;
