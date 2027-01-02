@@ -1,3 +1,4 @@
+import java.net.URI
 import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -96,7 +97,7 @@ dependencies {
         sherpaAar.parentFile.mkdirs()
         val url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-static-link-onnxruntime-1.13.8.aar"
         println("Downloading Sherpa-ONNX Android AAR from $url ...")
-        val input: java.io.InputStream = java.net.URI(url).toURL().openStream()
+        val input: java.io.InputStream = URI(url).toURL().openStream()
         try {
             val output: java.io.OutputStream = sherpaAar.outputStream()
             try {
