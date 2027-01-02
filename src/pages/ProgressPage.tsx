@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { Award, BookOpen, Check, Clock, Flame, Sparkles, Target } from "lucide-react";
+import { Award, BookOpen, Check, Flame, Target } from "lucide-react";
 import { AppMenuButton } from "../components/layout/AppMenu";
 import { GoalRing } from "../components/progress/GoalRing";
 import type { useReadingStats } from "../hooks/useReadingStats";
@@ -28,26 +28,26 @@ export function ProgressPage({
   const milestones = [
     {
       id: "first-page",
-      title: "Primera página",
-      desc: "Lee tu primera página en Tomo",
+      title: "Primera lectura",
+      desc: "1 página leída",
       unlocked: summary.totalPagesEver >= 1,
     },
     {
       id: "daily-goal",
-      title: "Meta cumplida",
-      desc: `Completa ${summary.dailyGoalMinutes} min en un día`,
+      title: "Meta diaria",
+      desc: `${summary.dailyGoalMinutes} min en un día`,
       unlocked: summary.goalCompleted,
     },
     {
       id: "streak-3",
-      title: "Hábito en marcha",
-      desc: "Mantén una racha de 3 días seguidos",
+      title: "Tres días seguidos",
+      desc: "Racha de 3 días",
       unlocked: summary.streak >= 3,
     },
     {
       id: "pages-100",
-      title: "Lector constante",
-      desc: "Acumula 100 páginas leídas",
+      title: "Cien páginas",
+      desc: "100 páginas acumuladas",
       unlocked: summary.totalPagesEver >= 100,
     },
   ];
@@ -61,7 +61,7 @@ export function ProgressPage({
           <div className="flex min-w-0 items-center gap-1">
             <AppMenuButton onOpen={onOpenMenu} />
             <h1 className="font-editorial text-[28px] font-semibold tracking-tight text-fg">
-              Tu progreso
+              Progreso
             </h1>
           </div>
           <div className="bg-streak-soft flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold">
@@ -90,22 +90,23 @@ export function ProgressPage({
               sublabel={`de ${summary.dailyGoalMinutes} min`}
             />
             <div className="min-w-0 flex-1 space-y-2">
-              <div className="flex items-center gap-1.5">
-                <Sparkles className="h-4 w-4 text-streak" />
-                <span className="text-xs font-bold text-fg">
-                  {summary.goalCompleted
-                    ? "¡Meta de hoy completada!"
-                    : remaining === summary.dailyGoalMinutes
-                    ? "Empieza tu lectura hoy"
-                    : `Te faltan ${remaining} min hoy`}
-                </span>
-              </div>
+              <p className="text-sm font-semibold text-fg">
+                {summary.goalCompleted
+                  ? "Meta diaria completada"
+                  : remaining === summary.dailyGoalMinutes
+                  ? `Meta diaria: ${summary.dailyGoalMinutes} min`
+                  : `Restan ${remaining} min hoy`}
+              </p>
               <p className="text-xs leading-relaxed text-muted">
                 {summary.todayPages > 0
-                  ? `Llevas ${summary.todayPages} ${
-                      summary.todayPages === 1 ? "página" : "páginas"
-                    } hoy. Cada página cuenta para tu racha.`
-                  : "Unos minutos al día bastan para mantener viva tu racha de lectura."}
+                  ? `${summary.todayPages} ${
+                      summary.todayPages === 1 ? "página leída" : "páginas leídas"
+                    } hoy · Racha de ${summary.streak} ${
+                      summary.streak === 1 ? "día" : "días"
+                    }`
+                  : `Sin lectura registrada hoy · Racha actual: ${summary.streak} ${
+                      summary.streak === 1 ? "día" : "días"
+                    }`}
               </p>
               <button
                 type="button"
@@ -163,30 +164,27 @@ export function ProgressPage({
             </div>
           </section>
 
-          {/* Quick Stats Grid */}
-          <div className="grid grid-cols-3 gap-2.5">
-            <div className="card-tactile rounded-2xl p-3.5">
-              <Clock className="h-4 w-4 text-brand" />
-              <p className="tabular-nums mt-2 text-lg font-bold text-fg">
+          {/* Quick Stats Strip */}
+          <section className="card-tactile grid grid-cols-3 divide-x divide-[var(--border)] rounded-2xl py-3.5">
+            <div className="px-3.5">
+              <p className="tabular-nums text-lg font-semibold text-fg">
                 {summary.totalMinutesEver}m
               </p>
-              <p className="text-[11px] text-muted">Tiempo total</p>
+              <p className="mt-0.5 text-[11px] text-muted">Tiempo total</p>
             </div>
-            <div className="card-tactile rounded-2xl p-3.5">
-              <BookOpen className="h-4 w-4 text-brand" />
-              <p className="tabular-nums mt-2 text-lg font-bold text-fg">
+            <div className="px-3.5">
+              <p className="tabular-nums text-lg font-semibold text-fg">
                 {summary.totalPagesEver}
               </p>
-              <p className="text-[11px] text-muted">Páginas leídas</p>
+              <p className="mt-0.5 text-[11px] text-muted">Páginas leídas</p>
             </div>
-            <div className="card-tactile rounded-2xl p-3.5">
-              <Award className="h-4 w-4 text-streak" />
-              <p className="tabular-nums mt-2 text-lg font-bold text-fg">
+            <div className="px-3.5">
+              <p className="tabular-nums text-lg font-semibold text-fg">
                 {finishedBooksCount}/{booksCount}
               </p>
-              <p className="text-[11px] text-muted">Terminados</p>
+              <p className="mt-0.5 text-[11px] text-muted">Terminados</p>
             </div>
-          </div>
+          </section>
 
           {/* Daily Goal Picker */}
           <section className="card-tactile rounded-2xl p-4">
@@ -230,22 +228,15 @@ export function ProgressPage({
                     m.unlocked ? "opacity-100" : "opacity-55"
                   }`}
                 >
-                  <div className="flex items-center justify-between">
-                    <span
-                      className={`flex h-7 w-7 items-center justify-center rounded-full ${
-                        m.unlocked
-                          ? "bg-streak-soft text-streak"
-                          : "bg-surface text-muted"
-                      }`}
-                    >
-                      <Award className="h-3.5 w-3.5" />
-                    </span>
-                    {m.unlocked && (
-                      <span className="rounded-full bg-brand-soft px-2 py-0.5 text-[9px] font-bold">
-                        Logrado
-                      </span>
-                    )}
-                  </div>
+                  <span
+                    className={`flex h-7 w-7 items-center justify-center rounded-full ${
+                      m.unlocked
+                        ? "bg-streak-soft text-streak"
+                        : "bg-surface text-muted"
+                    }`}
+                  >
+                    <Award className="h-3.5 w-3.5" />
+                  </span>
                   <p className="mt-2 text-xs font-bold text-fg">{m.title}</p>
                   <p className="mt-0.5 text-[11px] leading-snug text-muted">
                     {m.desc}

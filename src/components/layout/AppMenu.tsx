@@ -85,11 +85,8 @@ export function AppMenu({ open, activeTab, streak, onClose, onSelect }: AppMenuP
                   />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-lg font-bold leading-tight tracking-tight text-fg">
+                  <p className="font-editorial text-lg font-semibold leading-tight tracking-tight text-fg">
                     Tomo
-                  </p>
-                  <p className="text-[11px] leading-tight text-muted">
-                    Tu biblioteca, siempre a mano
                   </p>
                 </div>
               </div>

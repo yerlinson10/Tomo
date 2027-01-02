@@ -24,9 +24,7 @@ import { BookEditSheet } from "../components/library/BookEditSheet";
 import { CollectionSheet } from "../components/library/CollectionSheet";
 import { DownloadBanner } from "../components/library/DownloadBanner";
 import { LibraryGrid } from "../components/library/LibraryGrid";
-import { GoalRing } from "../components/progress/GoalRing";
 import { useLibrary } from "../hooks/useLibrary";
-import type { useReadingStats } from "../hooks/useReadingStats";
 import { api } from "../lib/ipc";
 import { SnippetText } from "../lib/snippet";
 import type { BookSummary, Collection, SearchHit } from "../types/book";
@@ -34,13 +32,11 @@ import type { DownloadProgressEvent } from "../types/catalog";
 import type { ReaderTheme } from "../types/settings";
 
 type LibraryFilter = "all" | "favorites" | "read" | "epub" | "pdf";
-type StatsSummary = ReturnType<typeof useReadingStats>["summary"];
 
 interface LibraryPageProps {
   downloads: DownloadProgressEvent[];
   refreshToken: number;
   theme: ReaderTheme;
-  statsSummary: StatsSummary;
   onCycleTheme: () => void;
   onDismissDownload: (id: string) => void;
   onOpenBook: (
@@ -48,7 +44,6 @@ interface LibraryPageProps {
     jump?: { chapterIndex: number; charOffset: number }
   ) => void;
   onGoExplore: () => void;
-  onGoProgress: () => void;
   onBooksLoaded?: (books: BookSummary[]) => void;
   onOpenMenu: () => void;
 }
@@ -57,12 +52,10 @@ export function LibraryPage({
   downloads,
   refreshToken,
   theme,
-  statsSummary,
   onCycleTheme,
   onDismissDownload,
   onOpenBook,
   onGoExplore,
-  onGoProgress,
   onBooksLoaded,
   onOpenMenu,
 }: LibraryPageProps) {
@@ -340,26 +333,10 @@ export function LibraryPage({
           ) : (
             <>
               {continueBook && books.length > 0 && (
-                <section className="card-tactile mt-4 mb-3 rounded-3xl p-4">
-                  <div className="mb-3 flex items-center justify-between">
-                    <span className="rounded-full bg-brand-soft px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider">
-                      {continueBook.lastReadAt ? "Continuar leyendo" : "Listo para empezar"}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={onGoProgress}
-                      className="flex items-center gap-1.5 text-[11px] font-semibold text-muted hover:text-fg"
-                    >
-                      <GoalRing
-                        progress={statsSummary.goalProgress}
-                        size={22}
-                        strokeWidth={3}
-                      />
-                      <span className="tabular-nums">
-                        {statsSummary.todayMinutes}/{statsSummary.dailyGoalMinutes}m hoy
-                      </span>
-                    </button>
-                  </div>
+                <section className="card-tactile mt-4 mb-2 rounded-3xl p-4">
+                  <p className="mb-2.5 text-xs font-medium text-muted">
+                    {continueBook.lastReadAt ? "En curso" : "Sin empezar"}
+                  </p>
                   <button
                     type="button"
                     onClick={() => onOpenBook(continueBook.id)}
@@ -382,28 +359,22 @@ export function LibraryPage({
                         </p>
                       </div>
 
-                      <div className="space-y-2.5">
-                        <div className="space-y-1">
-                          <div className="tabular-nums flex items-center justify-between text-[11px] text-muted">
-                            <span>
-                              Cap. {continueBook.currentChapter + 1} de{" "}
-                              {continueBook.totalChapters}
-                            </span>
-                            <span className="uppercase">{continueBook.format}</span>
-                          </div>
-                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface">
-                            <div
-                              className="h-full rounded-full bg-brand transition-all duration-300"
-                              style={{
-                                width: `${Math.max(2, Math.round(continueBook.progress * 100))}%`,
-                              }}
-                            />
-                          </div>
+                      <div className="space-y-1">
+                        <div className="tabular-nums flex items-center justify-between text-[11px] text-muted">
+                          <span>
+                            Cap. {continueBook.currentChapter + 1} de{" "}
+                            {continueBook.totalChapters}
+                          </span>
+                          <span className="uppercase">{continueBook.format}</span>
                         </div>
-                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand">
-                          <span>Seguir leyendo</span>
-                          <ArrowRight className="h-3.5 w-3.5" />
-                        </span>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface">
+                          <div
+                            className="h-full rounded-full bg-brand transition-all duration-300"
+                            style={{
+                              width: `${Math.max(2, Math.round(continueBook.progress * 100))}%`,
+                            }}
+                          />
+                        </div>
                       </div>
                     </div>
                   </button>

@@ -14,15 +14,15 @@
   --brand-fg: #ffffff;
   --brand-soft: rgba(27, 107, 80, 0.11);
   --accent-soft-border: rgba(27, 107, 80, 0.36);
-  --streak: #d97706;
-  --streak-soft: rgba(217, 119, 6, 0.13);
-  --favorite: #d93848;
+  --streak: #9a5b13;
+  --streak-soft: rgba(154, 91, 19, 0.11);
+  --favorite: #c43b49;
   --card-shadow: 0 2px 10px rgba(24, 28, 26, 0.055), 0 1px 2px rgba(24, 28, 26, 0.04);
-  --hl-yellow: rgba(250, 204, 21, 0.38);
-  --hl-green: rgba(52, 211, 153, 0.3);
-  --hl-blue: rgba(96, 165, 250, 0.3);
-  --hl-pink: rgba(244, 114, 182, 0.28);
-  --danger: #cc3340;
+  --hl-yellow: rgba(217, 179, 64, 0.28);
+  --hl-green: rgba(74, 158, 120, 0.22);
+  --hl-blue: rgba(88, 134, 178, 0.22);
+  --hl-pink: rgba(186, 106, 132, 0.22);
+  --danger: #b8323e;
 }
 
 [data-theme="sepia"] {
@@ -38,15 +38,15 @@
   --brand-fg: #fcf7eb;
   --brand-soft: rgba(35, 99, 77, 0.12);
   --accent-soft-border: rgba(35, 99, 77, 0.38);
-  --streak: #c76b08;
-  --streak-soft: rgba(199, 107, 8, 0.14);
-  --favorite: #c23b45;
+  --streak: #8f5314;
+  --streak-soft: rgba(143, 83, 20, 0.12);
+  --favorite: #b23b45;
   --card-shadow: 0 2px 10px rgba(52, 41, 30, 0.06), 0 1px 2px rgba(52, 41, 30, 0.04);
-  --hl-yellow: rgba(234, 179, 8, 0.34);
-  --hl-green: rgba(52, 180, 120, 0.26);
-  --hl-blue: rgba(70, 140, 220, 0.25);
-  --hl-pink: rgba(218, 96, 152, 0.24);
-  --danger: #ad2f38;
+  --hl-yellow: rgba(196, 156, 48, 0.26);
+  --hl-green: rgba(68, 146, 108, 0.2);
+  --hl-blue: rgba(78, 122, 162, 0.2);
+  --hl-pink: rgba(176, 98, 122, 0.2);
+  --danger: #a12f38;
 }
 
 [data-theme="oled"] {
@@ -62,13 +62,13 @@
   --brand-fg: #061b12;
   --brand-soft: rgba(52, 199, 139, 0.15);
   --accent-soft-border: rgba(52, 199, 139, 0.42);
-  --streak: #f5a623;
-  --streak-soft: rgba(245, 166, 35, 0.15);
-  --favorite: #f05665;
+  --streak: #d99b43;
+  --streak-soft: rgba(217, 155, 67, 0.14);
+  --favorite: #e0606c;
   --card-shadow: 0 2px 12px rgba(0, 0, 0, 0.55);
-  --hl-yellow: rgba(250, 204, 21, 0.28);
-  --hl-green: rgba(52, 211, 153, 0.22);
-  --hl-blue: rgba(96, 165, 250, 0.24);
-  --hl-pink: rgba(244, 114, 182, 0.24);
-  --danger: #f25c69;
+  --hl-yellow: rgba(214, 178, 72, 0.24);
+  --hl-green: rgba(72, 180, 132, 0.2);
+  --hl-blue: rgba(96, 148, 200, 0.22);
+  --hl-pink: rgba(196, 118, 144, 0.22);
+  --danger: #e86672;
 }

@@ -142,7 +142,6 @@ export default function App() {
           downloads={downloads}
           refreshToken={libraryRefreshToken}
           theme={settings.theme}
-          statsSummary={summary}
           onCycleTheme={cycleTheme}
           onDismissDownload={dismiss}
           onOpenBook={(id, jump) => {
@@ -150,7 +149,6 @@ export default function App() {
             setOpenBookId(id);
           }}
           onGoExplore={() => setActiveTab("explore")}
-          onGoProgress={() => setActiveTab("progress")}
           onBooksLoaded={setKnownBooks}
           onOpenMenu={() => setMenuOpen(true)}
         />

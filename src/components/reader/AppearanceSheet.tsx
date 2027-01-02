@@ -18,9 +18,9 @@ const THEMES: Array<{
   bg: string;
   fg: string;
 }> = [
-  { id: "light", label: "Papel", bg: "#FAF9F6", fg: "#181816" },
-  { id: "sepia", label: "Sepia", bg: "#F4ECD8", fg: "#3B2F23" },
-  { id: "oled", label: "OLED", bg: "#000000", fg: "#E6E6E6" },
+  { id: "light", label: "Papel", bg: "#f6f3ec", fg: "#181c1a" },
+  { id: "sepia", label: "Sepia", bg: "#f2e7cf", fg: "#34291e" },
+  { id: "oled", label: "OLED", bg: "#000000", fg: "#eff2f0" },
 ];
 
 const FONTS: Array<{ id: ReaderFontFamily; label: string; sample: string }> = [

@@ -27,7 +27,7 @@ export const RemoteBookRow = memo(function RemoteBookRow({
   const isReady = downloadStage === "ready";
 
   return (
-    <div className="card-tactile my-2.5 flex items-center gap-3.5 rounded-2xl p-3 transition-transform duration-150 active:scale-[0.99]">
+    <div className="flex items-center gap-3.5 border-b border-line py-3.5 transition-colors active:bg-surface">
       <button
         type="button"
         onClick={() => onSelect(book)}

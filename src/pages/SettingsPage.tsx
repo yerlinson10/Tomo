@@ -134,7 +134,7 @@ export function SettingsPage({
                   onClick={() => onUpdateReader({ theme: theme.id })}
                   className={`flex-1 rounded-xl border py-2 text-xs font-medium ${
                     readerSettings.theme === theme.id
-                      ? "border-transparent bg-brand text-white"
+                      ? "border-transparent bg-brand"
                       : "border-line bg-surface text-fg"
                   }`}
                 >
@@ -162,10 +162,9 @@ export function SettingsPage({
             </label>
 
             <div className="mt-4">
-              <p className="text-xs font-semibold text-fg">Voces offline (Piper)</p>
+              <p className="text-xs font-semibold text-fg">Voces sin conexión</p>
               <p className="mt-1 text-[11px] leading-relaxed text-muted">
-                Funcionan sin internet ni voces del sistema en Android. Descarga una voz neuronal
-                una sola vez para leer cualquier libro en voz alta.
+                Descarga una voz para escuchar tus libros sin conexión a internet.
               </p>
               {ttsError && (
                 <p className="mt-2 text-xs text-[var(--danger)]">{ttsError}</p>
@@ -305,11 +304,11 @@ export function SettingsPage({
 
             <div className="mt-4">
               <SelectField
-                label="Voz del sistema (respaldo)"
+                label="Voz del dispositivo"
                 value={appSettings.ttsVoiceUri}
                 onChange={(ttsVoiceUri) => onUpdateApp({ ttsVoiceUri })}
                 options={[
-                  { value: "", label: "La más natural disponible" },
+                  { value: "", label: "Predeterminada del sistema" },
                   ...sortVoices(voices, appSettings.ttsLang).map((voice) => ({
                     value: voice.voiceURI,
                     label: voice.name,
@@ -347,7 +346,7 @@ export function SettingsPage({
             >
               <Play className="h-4 w-4" />
               {activeOfflineVoice
-                ? `Escuchar prueba (${activeOfflineVoice.label.split("·")[1]?.trim() || "Piper"})`
+                ? `Escuchar prueba (${activeOfflineVoice.label.split("·")[1]?.trim() || "Sin conexión"})`
                 : "Escuchar prueba"}
             </button>
           </section>

@@ -1,4 +1,3 @@
-import { motion } from "framer-motion";
 import { Check, Heart, MoreVertical } from "lucide-react";
 import { useLongPress } from "../../hooks/useLongPress";
 import { resolveLocalAssetUrl } from "../../lib/ipc";
@@ -53,11 +52,6 @@ export function BookCover({
         boxShadow: "0 4px 12px rgba(0, 0, 0, 0.12), inset -2px 0 0 rgba(255,255,255,0.18)",
       }}
     >
-      {/* Physical book spine crease */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-y-0 left-0 z-10 w-2 border-r border-black/20 bg-black/15"
-      />
       {coverUrl ? (
         <img
           src={coverUrl}
@@ -66,7 +60,12 @@ export function BookCover({
           loading="lazy"
         />
       ) : (
-        <div className="flex h-full w-full flex-col justify-between p-2 pl-3">
+        <div className="relative flex h-full w-full flex-col justify-between p-2 pl-3">
+          {/* Physical book spine crease */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-0 z-10 w-2 border-r border-black/20 bg-black/15"
+          />
           <div className="flex justify-end">
             <span className="rounded bg-black/25 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider">
               {format}
@@ -123,12 +122,7 @@ export function BookCard({
 
   if (layout === "grid") {
     return (
-      <motion.article
-        layout
-        whileTap={{ scale: 0.97 }}
-        transition={{ type: "spring", stiffness: 420, damping: 30 }}
-        className="flex flex-col"
-      >
+      <article className="flex flex-col">
         <button
           type="button"
           onClick={handleOpen}
@@ -147,7 +141,7 @@ export function BookCard({
               size="grid"
             />
             {selected && (
-              <span className="absolute left-2 top-2 z-20 flex h-6 w-6 items-center justify-center rounded-full bg-brand text-white">
+              <span className="absolute left-2 top-2 z-20 flex h-6 w-6 items-center justify-center rounded-full bg-brand">
                 <Check className="h-3.5 w-3.5" />
               </span>
             )}
@@ -203,17 +197,14 @@ export function BookCard({
             </button>
           </div>
         </div>
-      </motion.article>
+      </article>
     );
   }
 
   return (
-    <motion.article
-      layout
-      whileTap={{ scale: 0.99 }}
-      transition={{ type: "spring", stiffness: 450, damping: 32 }}
-      className={`card-tactile my-2.5 flex items-center gap-3.5 rounded-2xl p-3 ${
-        selected ? "ring-2 ring-[var(--brand)]" : ""
+    <article
+      className={`flex items-center gap-3.5 border-b border-line py-3.5 transition-colors active:bg-surface ${
+        selected ? "rounded-xl bg-brand-soft px-2.5" : ""
       }`}
     >
       <button
@@ -234,7 +225,7 @@ export function BookCard({
             size="md"
           />
           {selected && (
-            <span className="absolute left-1.5 top-1.5 z-20 flex h-6 w-6 items-center justify-center rounded-full bg-brand text-white">
+            <span className="absolute left-1.5 top-1.5 z-20 flex h-6 w-6 items-center justify-center rounded-full bg-brand">
               <Check className="h-3.5 w-3.5" />
             </span>
           )}
@@ -293,6 +284,6 @@ export function BookCard({
           <MoreVertical className="h-4 w-4" />
         </button>
       </div>
-    </motion.article>
+    </article>
   );
 }
