@@ -1,5 +1,6 @@
 import { motion } from "framer-motion";
-import { Award, BookOpen, Check, Flame, Target } from "lucide-react";
+import { Award, BookmarkCheck, BookOpen, Target } from "lucide-react";
+import { StampStrip } from "../components/home/StampStrip";
 import { AppMenuButton } from "../components/layout/AppMenu";
 import { GoalRing } from "../components/progress/GoalRing";
 import type { useReadingStats } from "../hooks/useReadingStats";
@@ -34,14 +35,14 @@ export function ProgressPage({
     },
     {
       id: "daily-goal",
-      title: "Meta diaria",
+      title: "Sello del día",
       desc: `${summary.dailyGoalMinutes} min en un día`,
       unlocked: summary.goalCompleted,
     },
     {
       id: "streak-3",
-      title: "Tres días seguidos",
-      desc: "Racha de 3 días",
+      title: "Ritmo constante",
+      desc: "3 días seguidos",
       unlocked: summary.streak >= 3,
     },
     {
@@ -55,17 +56,17 @@ export function ProgressPage({
   const remaining = Math.max(0, summary.dailyGoalMinutes - summary.todayMinutes);
 
   return (
-    <div className="flex h-full flex-col bg-app text-fg">
-      <header className="safe-top border-b border-line bg-app px-4 pb-3 pt-3">
+    <div className="flex h-full flex-col bg-canvas text-ink">
+      <header className="safe-top bg-canvas px-[var(--spacing-gutter)] pb-2 pt-3">
         <div className="mx-auto flex max-w-2xl items-center justify-between">
           <div className="flex min-w-0 items-center gap-1">
             <AppMenuButton onOpen={onOpenMenu} />
-            <h1 className="font-editorial text-[28px] font-semibold tracking-tight text-fg">
-              Progreso
+            <h1 className="text-[22px] font-bold tracking-tight text-ink">
+              Cuaderno
             </h1>
           </div>
-          <div className="bg-streak-soft flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold">
-            <Flame className="h-4 w-4" />
+          <div className="flex items-center gap-1.5 rounded-full bg-sage-soft px-3 py-1.5 text-xs font-semibold text-sage">
+            <BookmarkCheck className="h-3.5 w-3.5" />
             <span className="tabular-nums">
               {summary.streak} {summary.streak === 1 ? "día" : "días"}
             </span>
@@ -73,38 +74,37 @@ export function ProgressPage({
         </div>
       </header>
 
-      <main className="flex-1 overflow-y-auto px-4 pb-24">
-        <div className="mx-auto max-w-2xl space-y-4 py-4">
-          {/* Daily Goal Hero Card */}
+      <main className="flex-1 overflow-y-auto px-[var(--spacing-gutter)] pb-28">
+        <div className="mx-auto max-w-2xl space-y-5 py-3">
           <motion.section
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ type: "spring", stiffness: 320, damping: 28 }}
-            className="card-tactile flex items-center gap-5 rounded-3xl p-5"
+            className="card-tactile flex items-center gap-5 rounded-[var(--radius-sheet)] p-5"
           >
             <GoalRing
               progress={summary.goalProgress}
-              size={108}
-              strokeWidth={9}
+              size={104}
+              strokeWidth={8}
               label={`${summary.todayMinutes}m`}
               sublabel={`de ${summary.dailyGoalMinutes} min`}
             />
             <div className="min-w-0 flex-1 space-y-2">
-              <p className="text-sm font-semibold text-fg">
+              <p className="text-base font-bold text-ink">
                 {summary.goalCompleted
                   ? "Meta diaria completada"
                   : remaining === summary.dailyGoalMinutes
                   ? `Meta diaria: ${summary.dailyGoalMinutes} min`
-                  : `Restan ${remaining} min hoy`}
+                  : `Faltan ${remaining} min hoy`}
               </p>
-              <p className="text-xs leading-relaxed text-muted">
+              <p className="text-xs leading-relaxed text-ink-muted">
                 {summary.todayPages > 0
                   ? `${summary.todayPages} ${
-                      summary.todayPages === 1 ? "página leída" : "páginas leídas"
-                    } hoy · Racha de ${summary.streak} ${
-                      summary.streak === 1 ? "día" : "días"
+                      summary.todayPages === 1 ? "página" : "páginas"
+                    } hoy · ${summary.streak} ${
+                      summary.streak === 1 ? "día seguido" : "días seguidos"
                     }`
-                  : `Sin lectura registrada hoy · Racha actual: ${summary.streak} ${
+                  : `Aún sin lectura hoy · Constancia actual: ${summary.streak} ${
                       summary.streak === 1 ? "día" : "días"
                     }`}
               </p>
@@ -119,79 +119,39 @@ export function ProgressPage({
             </div>
           </motion.section>
 
-          {/* Weekly Activity Strip */}
-          <section className="card-tactile rounded-2xl p-4">
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-xs font-medium text-muted">
-                Esta semana
-              </h2>
-              <span className="tabular-nums text-[11px] font-medium text-brand">
-                {summary.weekDays.filter((d) => d.active).length} / 7 días activos
-              </span>
-            </div>
-            <div className="grid grid-cols-7 gap-1.5">
-              {summary.weekDays.map((day) => (
-                <div
-                  key={day.key}
-                  className="flex flex-col items-center gap-1.5"
-                >
-                  <div
-                    className={`flex h-9 w-9 items-center justify-center rounded-full border text-xs font-bold transition-all ${
-                      day.metGoal
-                        ? "border-transparent bg-[var(--streak)] text-white"
-                        : day.active
-                        ? "border-transparent bg-brand text-[var(--brand-fg)]"
-                        : day.isToday
-                        ? "border-2 border-[var(--brand)] bg-surface text-fg"
-                        : "border-line bg-surface text-muted"
-                    }`}
-                  >
-                    {day.metGoal || day.active ? (
-                      <Check className="h-4 w-4" strokeWidth={2.5} />
-                    ) : (
-                      day.label
-                    )}
-                  </div>
-                  <span
-                    className={`text-[10px] font-semibold ${
-                      day.isToday ? "text-brand" : "text-muted"
-                    }`}
-                  >
-                    {day.label}
-                  </span>
-                </div>
-              ))}
-            </div>
+          <section className="space-y-2">
+            <h2 className="px-0.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-subtle">
+              Sellos de esta semana
+            </h2>
+            <StampStrip summary={summary} />
           </section>
 
-          {/* Quick Stats Strip */}
-          <section className="card-tactile grid grid-cols-3 divide-x divide-[var(--border)] rounded-2xl py-3.5">
+          <section className="card-tactile grid grid-cols-3 divide-x divide-border rounded-[var(--radius-card)] py-3.5">
             <div className="px-3.5">
-              <p className="tabular-nums text-lg font-semibold text-fg">
+              <p className="tabular-nums text-lg font-bold text-ink">
                 {summary.totalMinutesEver}m
               </p>
-              <p className="mt-0.5 text-[11px] text-muted">Tiempo total</p>
+              <p className="mt-0.5 text-[11px] text-ink-muted">Tiempo total</p>
             </div>
             <div className="px-3.5">
-              <p className="tabular-nums text-lg font-semibold text-fg">
+              <p className="tabular-nums text-lg font-bold text-ink">
                 {summary.totalPagesEver}
               </p>
-              <p className="mt-0.5 text-[11px] text-muted">Páginas leídas</p>
+              <p className="mt-0.5 text-[11px] text-ink-muted">Páginas</p>
             </div>
             <div className="px-3.5">
-              <p className="tabular-nums text-lg font-semibold text-fg">
+              <p className="tabular-nums text-lg font-bold text-ink">
                 {finishedBooksCount}/{booksCount}
               </p>
-              <p className="mt-0.5 text-[11px] text-muted">Terminados</p>
+              <p className="mt-0.5 text-[11px] text-ink-muted">Terminados</p>
             </div>
           </section>
 
-          {/* Daily Goal Picker */}
-          <section className="card-tactile rounded-2xl p-4">
+          <section className="card-tactile rounded-[var(--radius-card)] p-4">
             <div className="mb-3 flex items-center gap-2">
-              <Target className="h-4 w-4 text-brand" />
-              <h2 className="text-xs font-medium text-muted">
-                Meta diaria
+              <Target className="h-4 w-4 text-terracotta" />
+              <h2 className="text-xs font-semibold text-ink-muted">
+                Meta diaria de lectura
               </h2>
             </div>
             <div className="grid grid-cols-5 gap-1.5">
@@ -202,10 +162,10 @@ export function ProgressPage({
                     key={mins}
                     type="button"
                     onClick={() => onChangeGoal(mins)}
-                    className={`rounded-xl border py-2 text-xs font-semibold transition-all active:scale-95 ${
+                    className={`tabular-nums rounded-[var(--radius-control)] border py-2 text-xs font-semibold transition-all active:scale-95 ${
                       active
-                        ? "border-transparent bg-brand"
-                        : "border-line bg-surface text-fg"
+                        ? "border-transparent bg-terracotta text-on-terracotta"
+                        : "border-border bg-surface text-ink"
                     }`}
                   >
                     {mins}m
@@ -215,30 +175,29 @@ export function ProgressPage({
             </div>
           </section>
 
-          {/* Milestones / Badges */}
           <section className="space-y-2">
-            <h2 className="px-1 text-xs font-medium text-muted">
-              Logros
+            <h2 className="px-0.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-subtle">
+              Sellos coleccionables
             </h2>
             <div className="grid grid-cols-2 gap-2.5">
               {milestones.map((m) => (
                 <div
                   key={m.id}
-                  className={`card-tactile rounded-2xl p-3.5 transition-opacity ${
+                  className={`card-tactile rounded-[var(--radius-card)] p-3.5 transition-opacity ${
                     m.unlocked ? "opacity-100" : "opacity-55"
                   }`}
                 >
                   <span
-                    className={`flex h-7 w-7 items-center justify-center rounded-full ${
+                    className={`flex h-8 w-8 items-center justify-center rounded-full ${
                       m.unlocked
-                        ? "bg-streak-soft text-streak"
-                        : "bg-surface text-muted"
+                        ? "bg-sage-soft text-sage"
+                        : "bg-surface text-ink-subtle"
                     }`}
                   >
-                    <Award className="h-3.5 w-3.5" />
+                    <Award className="h-4 w-4" />
                   </span>
-                  <p className="mt-2 text-xs font-bold text-fg">{m.title}</p>
-                  <p className="mt-0.5 text-[11px] leading-snug text-muted">
+                  <p className="mt-2.5 text-xs font-bold text-ink">{m.title}</p>
+                  <p className="mt-0.5 text-[11px] leading-snug text-ink-muted">
                     {m.desc}
                   </p>
                 </div>

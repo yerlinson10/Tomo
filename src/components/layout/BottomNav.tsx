@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { BookOpen, Compass, Flame } from "lucide-react";
+import { BookmarkCheck, BookOpen, Compass } from "lucide-react";
 
 export type AppTab = "library" | "explore" | "progress" | "settings";
 
@@ -10,18 +10,18 @@ interface BottomNavProps {
 }
 
 const TABS: Array<{ id: AppTab; label: string; icon: typeof BookOpen }> = [
-  { id: "library", label: "Biblioteca", icon: BookOpen },
+  { id: "library", label: "Leer", icon: BookOpen },
   { id: "explore", label: "Explorar", icon: Compass },
-  { id: "progress", label: "Progreso", icon: Flame },
+  { id: "progress", label: "Cuaderno", icon: BookmarkCheck },
 ];
 
 export function BottomNav({ activeTab, streak, onSelect }: BottomNavProps) {
   return (
     <nav
-      className="fixed bottom-0 left-0 right-0 z-30 border-t border-line bg-elevated safe-bottom"
+      className="fixed bottom-0 left-0 right-0 z-30 border-t border-border bg-canvas safe-bottom"
       aria-label="Navegación principal"
     >
-      <div className="mx-auto flex h-16 max-w-2xl items-center justify-around px-3">
+      <div className="mx-auto flex h-14 max-w-2xl items-stretch">
         {TABS.map(({ id, label, icon: Icon }) => {
           const active = activeTab === id;
           return (
@@ -29,29 +29,49 @@ export function BottomNav({ activeTab, streak, onSelect }: BottomNavProps) {
               key={id}
               type="button"
               onClick={() => onSelect(id)}
-              className={`relative flex flex-1 flex-col items-center justify-center gap-1 py-1 text-[11px] font-semibold transition-colors ${
-                active ? "text-brand" : "text-muted"
+              aria-current={active ? "page" : undefined}
+              className={`relative flex flex-1 flex-col items-center justify-center gap-0.5 transition-colors active:opacity-75 ${
+                active ? "text-brand" : "text-ink-subtle hover:text-ink-muted"
               }`}
             >
-              <span className="relative flex h-7 w-14 items-center justify-center">
-                {active && (
-                  <motion.span
-                    layoutId="tomo-nav-pill"
-                    transition={{ type: "spring", stiffness: 420, damping: 32 }}
-                    className="absolute inset-0 rounded-full bg-brand-soft"
-                  />
-                )}
+              {/* Indicador superior minimalista animado */}
+              {active && (
+                <motion.span
+                  layoutId="tomo-tab-indicator"
+                  transition={{ type: "spring", stiffness: 460, damping: 36 }}
+                  className="absolute top-0 h-[2.5px] w-10 rounded-b-full bg-brand"
+                />
+              )}
+
+              <motion.span
+                animate={{ scale: active ? 1.06 : 1, y: active ? -0.5 : 0 }}
+                transition={{ type: "spring", stiffness: 420, damping: 24 }}
+                className="relative flex items-center justify-center"
+              >
                 <Icon
-                  className="relative z-10 h-4 w-4"
-                  strokeWidth={active ? 2.3 : 1.75}
+                  className="h-[21px] w-[21px]"
+                  strokeWidth={active ? 2.2 : 1.75}
                 />
                 {id === "progress" && streak > 0 && (
-                  <span className="tabular-nums absolute -right-0.5 -top-0.5 z-10 rounded-full bg-[var(--streak)] px-1 text-[9px] font-bold text-white">
+                  <span
+                    className={`tabular-nums absolute -right-2.5 -top-1 flex h-[15px] min-w-[15px] items-center justify-center rounded-full px-1 text-[9px] font-bold leading-none ${
+                      active
+                        ? "bg-brand text-brand-fg"
+                        : "bg-surface-sunken text-ink-muted"
+                    }`}
+                  >
                     {streak}
                   </span>
                 )}
+              </motion.span>
+
+              <span
+                className={`text-[11px] leading-tight ${
+                  active ? "font-semibold" : "font-medium"
+                }`}
+              >
+                {label}
               </span>
-              <span>{label}</span>
             </button>
           );
         })}

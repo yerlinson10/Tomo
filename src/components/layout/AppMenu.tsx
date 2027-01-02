@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { BookOpen, Compass, Flame, Menu, Settings, X } from "lucide-react";
+import { BookmarkCheck, BookOpen, Compass, Menu, Settings, X } from "lucide-react";
 import { useAndroidBack } from "../../hooks/useAndroidBack";
 import type { AppTab } from "./BottomNav";
 
@@ -12,7 +12,7 @@ export function AppMenuButton({ onOpen }: AppMenuButtonProps) {
     <button
       type="button"
       onClick={onOpen}
-      className="btn-icon flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-fg active:scale-95"
+      className="btn-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-ink active:scale-95"
       aria-label="Abrir menú"
     >
       <Menu className="h-5 w-5" />
@@ -29,9 +29,9 @@ interface AppMenuProps {
 }
 
 const ITEMS: Array<{ id: AppTab; label: string; icon: typeof BookOpen }> = [
-  { id: "library", label: "Biblioteca", icon: BookOpen },
+  { id: "library", label: "Leer", icon: BookOpen },
   { id: "explore", label: "Explorar", icon: Compass },
-  { id: "progress", label: "Progreso", icon: Flame },
+  { id: "progress", label: "Cuaderno y sellos", icon: BookmarkCheck },
   { id: "settings", label: "Ajustes", icon: Settings },
 ];
 
@@ -55,7 +55,7 @@ export function AppMenu({ open, activeTab, streak, onClose, onSelect }: AppMenuP
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="absolute inset-0 bg-black/35"
+            className="absolute inset-0 bg-ink/30"
             onClick={onClose}
           />
           <motion.aside
@@ -63,15 +63,15 @@ export function AppMenu({ open, activeTab, streak, onClose, onSelect }: AppMenuP
             animate={{ x: 0 }}
             exit={{ x: "-100%" }}
             transition={{ type: "spring", stiffness: 380, damping: 36 }}
-            className="safe-bottom absolute inset-y-0 left-0 flex w-[min(84vw,320px)] flex-col bg-elevated px-4 shadow-[var(--card-shadow)]"
+            className="safe-bottom absolute inset-y-0 left-0 flex w-[min(84vw,310px)] flex-col border-r border-border bg-surface-raised px-4 shadow-[var(--shadow-pill)]"
             style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 1.25rem)" }}
           >
-            <div className="mb-5 flex items-center justify-between">
+            <div className="mb-6 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--radius-control)] bg-terracotta-soft">
                   <span
                     aria-hidden="true"
-                    className="block h-6 w-6 bg-brand"
+                    className="block h-6 w-6 bg-terracotta"
                     style={{
                       WebkitMaskImage: "url(/logo-mark.png)",
                       maskImage: "url(/logo-mark.png)",
@@ -85,7 +85,7 @@ export function AppMenu({ open, activeTab, streak, onClose, onSelect }: AppMenuP
                   />
                 </div>
                 <div className="min-w-0">
-                  <p className="font-editorial text-lg font-semibold leading-tight tracking-tight text-fg">
+                  <p className="text-lg font-bold leading-tight tracking-tight text-ink">
                     Tomo
                   </p>
                 </div>
@@ -93,7 +93,7 @@ export function AppMenu({ open, activeTab, streak, onClose, onSelect }: AppMenuP
               <button
                 type="button"
                 onClick={onClose}
-                className="btn-icon flex h-10 w-10 items-center justify-center rounded-full text-muted"
+                className="btn-icon flex h-10 w-10 items-center justify-center rounded-full text-ink-muted"
                 aria-label="Cerrar menú"
               >
                 <X className="h-4 w-4" />
@@ -110,15 +110,15 @@ export function AppMenu({ open, activeTab, streak, onClose, onSelect }: AppMenuP
                       onSelect(id);
                       onClose();
                     }}
-                    className={`flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left text-sm font-semibold transition-transform active:scale-[0.99] ${
-                      active ? "bg-brand-soft text-brand" : "text-fg"
+                    className={`flex w-full items-center gap-3 rounded-[var(--radius-control)] px-3.5 py-3 text-left text-sm font-semibold transition-transform active:scale-[0.98] ${
+                      active ? "bg-terracotta-soft text-terracotta" : "text-ink hover:bg-surface"
                     }`}
                   >
                     <Icon className="h-4 w-4" />
                     <span className="flex-1">{label}</span>
                     {id === "progress" && streak > 0 && (
-                      <span className="tabular-nums rounded-full bg-[var(--streak)] px-1.5 text-[10px] font-bold text-white">
-                        {streak}
+                      <span className="tabular-nums rounded-full bg-sage px-2 py-0.5 text-[10px] font-bold text-on-terracotta">
+                        {streak}d
                       </span>
                     )}
                   </button>

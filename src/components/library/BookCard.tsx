@@ -4,12 +4,12 @@ import { resolveLocalAssetUrl } from "../../lib/ipc";
 import type { BookSummary } from "../../types/book";
 
 const COVER_TONES = [
-  { bg: "#1E4D3E", fg: "#F3F7F4" },
-  { bg: "#2B3D54", fg: "#F2F5FA" },
-  { bg: "#4D332B", fg: "#FAF3F0" },
-  { bg: "#3B3154", fg: "#F6F3FA" },
-  { bg: "#4A4326", fg: "#FAF8EE" },
-  { bg: "#232B2E", fg: "#F2F5F5" },
+  { bg: "#7B3F2D", fg: "#FAF4EC" },
+  { bg: "#3B5644", fg: "#F3F6F1" },
+  { bg: "#5B4A38", fg: "#FAF5EB" },
+  { bg: "#3B4B59", fg: "#F2F5F7" },
+  { bg: "#785D2C", fg: "#FBF7EC" },
+  { bg: "#3A332E", fg: "#F5F0E8" },
 ];
 
 export function getBookTone(seed: string) {
@@ -31,7 +31,7 @@ export function BookCover({
   author: string;
   format: string;
   coverPath: string | null;
-  size?: "sm" | "md" | "lg" | "grid";
+  size?: "sm" | "md" | "lg" | "grid" | "shelf";
 }) {
   const coverUrl = resolveLocalAssetUrl(coverPath);
   const tone = getBookTone(title);
@@ -39,17 +39,20 @@ export function BookCover({
     size === "sm"
       ? "h-16 w-11"
       : size === "lg"
-      ? "h-28 w-20"
+      ? "h-32 w-[88px]"
+      : size === "shelf"
+      ? "aspect-[2/3] w-28"
       : size === "grid"
       ? "aspect-[2/3] w-full"
       : "h-24 w-16";
 
   return (
     <div
-      className={`relative shrink-0 overflow-hidden rounded-lg border border-black/10 ${sizeClass}`}
+      className={`relative shrink-0 overflow-hidden rounded-[var(--radius-chip)] border border-ink/10 ${sizeClass}`}
       style={{
         ...(coverUrl ? undefined : { backgroundColor: tone.bg, color: tone.fg }),
-        boxShadow: "0 4px 12px rgba(0, 0, 0, 0.12), inset -2px 0 0 rgba(255,255,255,0.18)",
+        boxShadow:
+          "0 4px 12px -2px rgba(38, 33, 28, 0.14), inset -2px 0 0 rgba(255,250,240,0.16)",
       }}
     >
       {coverUrl ? (
@@ -60,19 +63,18 @@ export function BookCover({
           loading="lazy"
         />
       ) : (
-        <div className="relative flex h-full w-full flex-col justify-between p-2 pl-3">
-          {/* Physical book spine crease */}
+        <div className="relative flex h-full w-full flex-col justify-between p-2.5 pl-3.5">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 left-0 z-10 w-2 border-r border-black/20 bg-black/15"
+            className="pointer-events-none absolute inset-y-0 left-0 z-10 w-2 border-r border-black/15 bg-black/15"
           />
           <div className="flex justify-end">
-            <span className="rounded bg-black/25 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider">
+            <span className="rounded-[6px] bg-black/20 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider">
               {format}
             </span>
           </div>
           <div className="space-y-0.5">
-            <p className="font-editorial line-clamp-3 text-[11px] font-semibold leading-tight">
+            <p className="line-clamp-3 text-[11px] font-semibold leading-tight">
               {title}
             </p>
             {author && (
@@ -130,7 +132,7 @@ export function BookCard({
           onPointerMove={longPress.onPointerMove}
           onPointerUp={longPress.onPointerUp}
           onPointerCancel={longPress.onPointerCancel}
-          className="group text-left"
+          className="group text-left transition-transform duration-100 active:scale-[0.97]"
         >
           <div className="relative">
             <BookCover
@@ -141,33 +143,35 @@ export function BookCard({
               size="grid"
             />
             {selected && (
-              <span className="absolute left-2 top-2 z-20 flex h-6 w-6 items-center justify-center rounded-full bg-brand">
+              <span className="absolute left-2 top-2 z-20 flex h-6 w-6 items-center justify-center rounded-full bg-terracotta text-on-terracotta">
                 <Check className="h-3.5 w-3.5" />
               </span>
             )}
             {book.isRead && !selected && (
-              <span className="absolute left-2 top-2 z-20 rounded-full bg-black/70 px-1.5 py-0.5 text-[9px] font-semibold text-white">
+              <span className="absolute left-2 top-2 z-20 rounded-full bg-sage px-2 py-0.5 text-[9px] font-semibold text-on-terracotta">
                 Leído
               </span>
             )}
             {pct > 0 && (
-              <span className="tabular-nums absolute bottom-2 right-2 rounded-full bg-black/75 px-2 py-0.5 text-[10px] font-semibold text-white">
+              <span className="tabular-nums absolute bottom-2 right-2 rounded-full bg-ink/80 px-2 py-0.5 text-[10px] font-semibold text-white">
                 {pct}%
               </span>
             )}
           </div>
-          <h3 className="font-editorial mt-2 line-clamp-2 text-[13px] font-semibold leading-snug text-fg">
+          <h3 className="mt-2 line-clamp-2 text-[13px] font-semibold leading-snug text-ink">
             {book.title}
           </h3>
-          <p className="mt-0.5 truncate text-[11px] text-muted">
+          <p className="mt-0.5 truncate text-[11px] text-ink-muted">
             {book.author || book.format.toUpperCase()}
           </p>
         </button>
 
         <div className="mt-2 flex items-center justify-between">
-          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface">
+          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-sunken">
             <div
-              className="h-full rounded-full bg-brand transition-all duration-300"
+              className={`h-full rounded-full transition-all duration-300 ${
+                book.isRead ? "bg-sage" : "bg-terracotta"
+              }`}
               style={{ width: `${pct}%` }}
             />
           </div>
@@ -175,7 +179,7 @@ export function BookCard({
             <button
               type="button"
               onClick={() => onToggleFavorite(book.id)}
-              className="btn-icon flex h-7 w-7 items-center justify-center rounded-full text-muted"
+              className="btn-icon flex h-7 w-7 items-center justify-center rounded-full text-ink-muted"
               aria-label={book.isFavorite ? "Quitar de favoritos" : "Favorito"}
             >
               <Heart
@@ -190,7 +194,7 @@ export function BookCard({
             <button
               type="button"
               onClick={() => onRequestDelete(book)}
-              className="btn-icon flex h-7 w-7 items-center justify-center rounded-full text-muted hover:text-fg"
+              className="btn-icon flex h-7 w-7 items-center justify-center rounded-full text-ink-muted hover:text-ink"
               aria-label="Opciones del libro"
             >
               <MoreVertical className="h-3.5 w-3.5" />
@@ -203,8 +207,8 @@ export function BookCard({
 
   return (
     <article
-      className={`flex items-center gap-3.5 border-b border-line py-3.5 transition-colors active:bg-surface ${
-        selected ? "rounded-xl bg-brand-soft px-2.5" : ""
+      className={`flex items-center gap-3.5 border-b border-border/80 py-3.5 transition-colors active:bg-surface/60 ${
+        selected ? "rounded-[var(--radius-control)] bg-terracotta-soft px-2.5" : ""
       }`}
     >
       <button
@@ -225,17 +229,17 @@ export function BookCard({
             size="md"
           />
           {selected && (
-            <span className="absolute left-1.5 top-1.5 z-20 flex h-6 w-6 items-center justify-center rounded-full bg-brand">
+            <span className="absolute left-1.5 top-1.5 z-20 flex h-6 w-6 items-center justify-center rounded-full bg-terracotta text-on-terracotta">
               <Check className="h-3.5 w-3.5" />
             </span>
           )}
         </div>
         <div className="flex min-w-0 flex-1 flex-col justify-between py-0.5">
           <div>
-            <h3 className="font-editorial line-clamp-2 text-[15px] font-semibold leading-snug text-fg">
+            <h3 className="line-clamp-2 text-[15px] font-semibold leading-snug text-ink">
               {book.title}
             </h3>
-            <p className="mt-0.5 truncate text-xs text-muted">
+            <p className="mt-0.5 truncate text-xs text-ink-muted">
               {book.author || "Autor desconocido"}
               {book.series ? ` · ${book.series}` : ""}
               {book.isRead ? " · Leído" : ""}
@@ -243,15 +247,23 @@ export function BookCard({
           </div>
 
           <div className="space-y-1.5">
-            <div className="tabular-nums flex items-center justify-between text-[11px] text-muted">
+            <div className="tabular-nums flex items-center justify-between text-[11px] text-ink-subtle">
               <span className="uppercase tracking-wide">
                 {book.format} · {book.totalChapters} cap.
               </span>
-              <span className="font-semibold text-brand">{pct}%</span>
+              <span
+                className={`font-semibold ${
+                  book.isRead ? "text-sage" : "text-terracotta"
+                }`}
+              >
+                {pct}%
+              </span>
             </div>
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface">
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-sunken">
               <div
-                className="h-full rounded-full bg-brand transition-all duration-300"
+                className={`h-full rounded-full transition-all duration-300 ${
+                  book.isRead ? "bg-sage" : "bg-terracotta"
+                }`}
                 style={{ width: `${pct}%` }}
               />
             </div>
@@ -263,7 +275,7 @@ export function BookCard({
         <button
           type="button"
           onClick={() => onToggleFavorite(book.id)}
-          className="btn-icon flex h-9 w-9 items-center justify-center rounded-full text-muted"
+          className="btn-icon flex h-9 w-9 items-center justify-center rounded-full text-ink-muted"
           aria-label={book.isFavorite ? "Quitar de favoritos" : "Marcar favorito"}
         >
           <Heart
@@ -278,7 +290,7 @@ export function BookCard({
         <button
           type="button"
           onClick={() => onRequestDelete(book)}
-          className="btn-icon flex h-9 w-9 items-center justify-center rounded-full text-muted hover:text-fg"
+          className="btn-icon flex h-9 w-9 items-center justify-center rounded-full text-ink-muted hover:text-ink"
           aria-label="Opciones del libro"
         >
           <MoreVertical className="h-4 w-4" />

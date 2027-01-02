@@ -114,7 +114,7 @@ export function ReaderViewport({
       ? '"Source Serif 4", Georgia, "Times New Roman", serif'
       : settings.fontFamily === "mono"
       ? 'ui-monospace, "SF Mono", Menlo, monospace'
-      : '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      : 'system-ui, -apple-system, "Roboto", "Segoe UI", sans-serif';
 
   // Report visible page/offset after pageIndex settles
   const reportCurrentState = useCallback(

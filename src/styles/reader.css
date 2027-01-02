@@ -97,6 +97,7 @@
   color: inherit;
   border-radius: 3px;
   padding: 0 2px;
+  animation: ink-sweep 260ms var(--ease-ink) both;
 }
 
 .reader-prose mark[data-color="yellow"] {

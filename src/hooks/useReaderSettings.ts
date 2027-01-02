@@ -28,10 +28,10 @@ export function useReaderSettings() {
       meta.setAttribute(
         "content",
         settings.theme === "oled"
-          ? "#000000"
+          ? "#111413"
           : settings.theme === "sepia"
-          ? "#F2E7CF"
-          : "#F6F3EC"
+          ? "#F4ECDC"
+          : "#FFFFFF"
       );
     }
   }, [settings]);
