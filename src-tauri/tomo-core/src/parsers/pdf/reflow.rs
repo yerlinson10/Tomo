@@ -277,8 +277,48 @@ fn compute_modal_font_size(pages_lines: &[Vec<TextLine>]) -> f32 {
 /// 3. Compute modal body font size weighted by character count.
 /// 4. Classify headings (`>= 1.25x` modal font size or isolated bold short lines).
 /// 5. Merge broken lines and de-hyphenate `palab-` + `ra`.
+/// Picks the best candidate cover image from page 1 of a PDF (skipping repeated
+/// small headers/logos and tiny decorative icons).
+fn pick_pdf_cover_image(pages: &[ExtractedPage]) -> Option<String> {
+    let first_page = pages.first()?;
+    if first_page.images.is_empty() {
+        return None;
+    }
+
+    let mut key_pages: HashMap<&str, HashSet<u32>> = HashMap::new();
+    for page in pages {
+        for img in &page.images {
+            key_pages
+                .entry(img.dedup_key.as_str())
+                .or_default()
+                .insert(page.page_number);
+        }
+    }
+
+    let mut best: Option<(u64, String)> = None;
+    for img in &first_page.images {
+        let appears_many = key_pages
+            .get(img.dedup_key.as_str())
+            .is_some_and(|set| set.len() >= 2 && pages.len() >= 3);
+        if appears_many {
+            continue;
+        }
+        let size = std::fs::metadata(&img.file_path)
+            .map(|m| m.len())
+            .unwrap_or(0);
+        if size > 0 && size < 3_072 {
+            continue;
+        }
+        if best.as_ref().is_none_or(|(best_sz, _)| size >= *best_sz) {
+            best = Some((size, img.file_path.clone()));
+        }
+    }
+    best.map(|(_, path)| path)
+}
+
 /// 6. Tag every HTML block with `data-pdf-page="N"` for the "Original page" fallback.
 pub fn reflow_pages(pages: &[ExtractedPage], fallback_title: &str) -> ParsedBook {
+    let pdf_cover = pick_pdf_cover_image(pages);
     let total_pages = pages.len();
     let raw_page_lines: Vec<Vec<TextLine>> = pages
         .iter()
@@ -371,7 +411,7 @@ pub fn reflow_pages(pages: &[ExtractedPage], fallback_title: &str) -> ParsedBook
         return ParsedBook {
             title: fallback_title.to_string(),
             author: String::new(),
-            cover_path: None,
+            cover_path: pdf_cover,
             chapters,
         };
     }
@@ -584,7 +624,7 @@ pub fn reflow_pages(pages: &[ExtractedPage], fallback_title: &str) -> ParsedBook
     ParsedBook {
         title: book_title,
         author: String::new(),
-        cover_path: None,
+        cover_path: pdf_cover,
         chapters,
     }
 }

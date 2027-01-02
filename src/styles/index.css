@@ -594,6 +594,52 @@
   animation: eink-pulse-step 900ms steps(2, end) infinite;
 }
 
+/* Realismo de libro de tapa dura: lomo izquierdo, hendidura de bisagra y reflejos */
+.book-cover-frame {
+  border-radius: 2px 6px 6px 2px;
+  box-shadow:
+    0 1px 2px rgba(18, 15, 12, 0.16),
+    0 6px 14px -3px rgba(18, 15, 12, 0.24),
+    0 12px 24px -8px rgba(18, 15, 12, 0.16);
+}
+
+.book-cover-frame-sm {
+  border-radius: 2px 4px 4px 2px;
+}
+
+.book-cover-spine {
+  background: linear-gradient(
+    90deg,
+    rgba(0, 0, 0, 0.26) 0%,
+    rgba(255, 255, 255, 0.22) 1.8%,
+    rgba(255, 255, 255, 0.08) 3.4%,
+    rgba(0, 0, 0, 0.14) 4.6%,
+    rgba(0, 0, 0, 0.32) 5.5%,
+    rgba(255, 255, 255, 0.38) 6.6%,
+    rgba(255, 255, 255, 0.10) 8.4%,
+    rgba(0, 0, 0, 0.03) 10.5%,
+    transparent 14%,
+    transparent 96.5%,
+    rgba(255, 255, 255, 0.16) 98.5%,
+    rgba(0, 0, 0, 0.14) 100%
+  );
+}
+
+.book-cover-sheen {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.22) 0%,
+    rgba(255, 255, 255, 0.04) 4.5%,
+    transparent 15%,
+    transparent 88%,
+    rgba(0, 0, 0, 0.14) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.18),
+    inset -1px 0 0 rgba(255, 255, 255, 0.14);
+}
+
 /* Portadas, imágenes y paneles en monocromo de alto contraste sin sombras difusas */
 [data-theme="eink"] img {
   filter: grayscale(1) contrast(1.06);
@@ -603,6 +649,11 @@
   filter: grayscale(1) contrast(1.08);
   border-color: var(--ink-primary) !important;
   box-shadow: 2px 2px 0 rgba(20, 20, 19, 0.22) !important;
+}
+
+[data-theme="eink"] .book-cover-spine,
+[data-theme="eink"] .book-cover-sheen {
+  opacity: 0.35;
 }
 
 [data-theme="eink"] .book-cover-frame img {

@@ -5,12 +5,13 @@ import { resolveLocalAssetUrl } from "../../lib/ipc";
 import type { BookSummary } from "../../types/book";
 
 const COVER_TONES = [
-  { bg: "#7B3F2D", fg: "#FAF4EC" },
-  { bg: "#3B5644", fg: "#F3F6F1" },
-  { bg: "#5B4A38", fg: "#FAF5EB" },
-  { bg: "#3B4B59", fg: "#F2F5F7" },
-  { bg: "#785D2C", fg: "#FBF7EC" },
-  { bg: "#3A332E", fg: "#F5F0E8" },
+  { bg: "#6F3626", bgDark: "#4B2217", fg: "#FBF4E8", accent: "#E7C48B" },
+  { bg: "#2E4C3E", bgDark: "#1E342A", fg: "#F3F7F2", accent: "#C5D8C0" },
+  { bg: "#314254", bgDark: "#1E2B38", fg: "#F2F5F8", accent: "#B8CCE0" },
+  { bg: "#5A4634", bgDark: "#3B2D21", fg: "#FAF4E8", accent: "#DFC496" },
+  { bg: "#6E5228", bgDark: "#4A3619", fg: "#FCF7EA", accent: "#F0D49B" },
+  { bg: "#49344B", bgDark: "#302032", fg: "#F7F1F8", accent: "#D9BCDC" },
+  { bg: "#35312D", bgDark: "#1F1C1A", fg: "#F5F0E8", accent: "#D4C6B0" },
 ];
 
 export function getBookTone(seed: string) {
@@ -39,9 +40,11 @@ export function BookCover({
   const [imgError, setImgError] = useState(false);
   const showImage = Boolean(coverUrl) && !imgError;
   const tone = getBookTone(title);
+  const isCompact = size === "sm";
+  const isLarge = size === "grid" || size === "shelf" || size === "lg";
   const sizeClass =
     size === "sm"
-      ? "h-16 w-11"
+      ? "h-16 w-11 book-cover-frame-sm"
       : size === "lg"
       ? "h-32 w-[88px]"
       : size === "shelf"
@@ -52,14 +55,15 @@ export function BookCover({
 
   return (
     <div
-      className={`book-cover-frame relative shrink-0 overflow-hidden rounded-[var(--radius-chip)] border border-ink/10 ${sizeClass}`}
-      style={{
-        ...(showImage && imgLoaded
+      className={`book-cover-frame relative shrink-0 overflow-hidden border border-black/15 ${sizeClass}`}
+      style={
+        showImage && imgLoaded
           ? undefined
-          : { backgroundColor: tone.bg, color: tone.fg }),
-        boxShadow:
-          "0 4px 12px -2px rgba(38, 33, 28, 0.14), inset -2px 0 0 rgba(255,250,240,0.16)",
-      }}
+          : {
+              background: `linear-gradient(155deg, ${tone.bg} 0%, ${tone.bgDark} 100%)`,
+              color: tone.fg,
+            }
+      }
     >
       {showImage ? (
         <>
@@ -79,26 +83,81 @@ export function BookCover({
           />
         </>
       ) : (
-        <div className="relative flex h-full w-full flex-col justify-between p-2.5 pl-3.5">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 left-0 z-10 w-2 border-r border-black/15 bg-black/15"
-          />
-          <div className="flex justify-end">
-            <span className="rounded-[6px] bg-black/20 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider">
+        <div
+          className={`relative flex h-full w-full flex-col justify-between ${
+            isCompact ? "p-1.5 pl-2.5" : isLarge ? "p-3 pl-4" : "p-2 pl-3"
+          }`}
+        >
+          {/* Subtle editorial cloth-bound inset border */}
+          {!isCompact && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-2 left-[11%] right-2 rounded-[2px] border"
+              style={{ borderColor: tone.accent, opacity: 0.28 }}
+            />
+          )}
+
+          {/* Top format tag */}
+          <div className="relative z-[1] flex items-center justify-end">
+            <span
+              className={`rounded-[4px] border font-bold uppercase tracking-widest ${
+                isCompact ? "px-1 py-0 text-[6px]" : "px-1.5 py-0.5 text-[8px]"
+              }`}
+              style={{
+                borderColor: `${tone.accent}44`,
+                backgroundColor: "rgba(0,0,0,0.22)",
+                color: tone.accent,
+              }}
+            >
               {format}
             </span>
           </div>
-          <div className="space-y-0.5">
-            <p className="line-clamp-3 text-[11px] font-semibold leading-tight">
+
+          {/* Center / bottom editorial serif title & author */}
+          <div className="relative z-[1] my-auto space-y-1.5 px-0.5 text-center">
+            <p
+              className={`font-editorial font-semibold leading-tight tracking-tight ${
+                isCompact
+                  ? "line-clamp-3 text-[8px]"
+                  : isLarge
+                  ? "line-clamp-4 text-[13px]"
+                  : "line-clamp-3 text-[10px]"
+              }`}
+            >
               {title}
             </p>
-            {author && (
-              <p className="line-clamp-1 text-[9px] opacity-75">{author}</p>
+            {!isCompact && (
+              <div
+                aria-hidden="true"
+                className="mx-auto h-px w-6"
+                style={{ backgroundColor: tone.accent, opacity: 0.55 }}
+              />
+            )}
+            {author && !isCompact && (
+              <p
+                className={`line-clamp-1 uppercase tracking-wider ${
+                  isLarge ? "text-[9px]" : "text-[7.5px]"
+                }`}
+                style={{ color: tone.accent, opacity: 0.9 }}
+              >
+                {author}
+              </p>
             )}
           </div>
+
+          {!isCompact && <div className="h-1" />}
         </div>
       )}
+
+      {/* Realistic physical hardcover spine crease & ambient lighting overlay */}
+      <div
+        aria-hidden="true"
+        className="book-cover-spine pointer-events-none absolute inset-0 z-10"
+      />
+      <div
+        aria-hidden="true"
+        className="book-cover-sheen pointer-events-none absolute inset-0 z-10"
+      />
     </div>
   );
 }
